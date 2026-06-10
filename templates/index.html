@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="hero p-5 rounded-4 shadow-sm soft-shadow">
+  <div class="row align-items-center">
+    <div class="col-lg-7">
+      <h1 class="display-5 fw-bold">{{ tr('Общайтесь с миром проще', 'Communicate with the world more easily') }}</h1>
+      <p class="lead hero-description">{{ tr('Платформа для поиска собеседников, подготовки к разговорам, поддержки во время общения и анализа прогресса.', 'A platform for finding conversation partners, preparing for talks, getting support during conversations, and analyzing progress.') }}</p>
+      <div class="d-flex gap-3">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('register') }}">{{ tr('Начать', 'Get started') }}</a>
+        <a class="btn btn-outline-light btn-lg" href="{{ url_for('login') }}">{{ tr('У меня уже есть аккаунт', 'I already have an account') }}</a>
+      </div>
+      <div class="mt-4 d-flex gap-4">
+        <div class="feature-card floaty">
+          <i class="fa-solid fa-people-group"></i>
+          <div>
+            <h6 class="fw-bold">{{ tr('Собеседники', 'Conversation partners') }}</h6>
+            <p class="feature-description">{{ tr('Ручные карточки и поиск носителей.', 'Manual contact cards and native speaker search.') }}</p>
+          </div>
+        </div>
+        <div class="feature-card floaty floaty-delayed">
+          <i class="fa-solid fa-brain"></i>
+          <div>
+            <h6 class="fw-bold">{{ tr('Подготовка', 'Preparation') }}</h6>
+            <p class="feature-description">{{ tr('Расшифровка, проверка ошибок и карточки.', 'Transcripts, error checks, and flashcards.') }}</p>
+          </div>
+        </div>
+        <div class="feature-card floaty">
+          <i class="fa-solid fa-headset"></i>
+          <div>
+            <h6 class="fw-bold">{{ tr('Сессии', 'Sessions') }}</h6>
+            <p class="feature-description">{{ tr('Аудио сессии с переводом и словарем.', 'Audio sessions with translation and vocabulary support.') }}</p>
+          </div>
+        </div>
+      </div>
+      <div class="mt-4 d-flex flex-wrap gap-2">
+        <span class="badge rounded-pill text-bg-light">{{ tr('Живые сессии', 'Live sessions') }}</span>
+        <span class="badge rounded-pill text-bg-light">{{ tr('Карточки из диалогов', 'Cards from conversations') }}</span>
+        <span class="badge rounded-pill text-bg-light">{{ tr('Поддержка перевода', 'Translation support') }}</span>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card shadow-lg border-0 glass-card mt-4 mt-lg-0">
+        <div class="card-body">
+          <h5 class="fw-bold">{{ tr('Что доступно сейчас', 'Available now') }}</h5>
+          <ul class="list-unstyled mt-3">
+            <li class="mb-2"><i class="fa-regular fa-circle-check text-success"></i> {{ tr('Быстрый старт и email-верификация', 'Quick start and email verification') }}</li>
+            <li class="mb-2"><i class="fa-regular fa-circle-check text-success"></i> {{ tr('Управление контактами и кастомными полями', 'Contact management and custom fields') }}</li>
+            <li class="mb-2"><i class="fa-regular fa-circle-check text-success"></i> {{ tr('AI-настройки и экспорт карточек', 'AI settings and card export') }}</li>
+            <li class="mb-2"><i class="fa-regular fa-circle-check text-success"></i> {{ tr('Подготовка к разговору и аудиозаметки', 'Conversation preparation and audio notes') }}</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-3">
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm landing-mini-card">
+      <div class="card-body">
+        <div class="fw-semibold"><i class="fa-solid fa-bolt text-warning"></i> {{ tr('Быстрый старт', 'Quick start') }}</div>
+        <div class="small text-muted">{{ tr('Регистрация и начало первой сессии за несколько минут.', 'Register and start your first session in minutes.') }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm landing-mini-card">
+      <div class="card-body">
+        <div class="fw-semibold"><i class="fa-solid fa-layer-group text-primary"></i> {{ tr('Единый процесс', 'Unified workflow') }}</div>
+        <div class="small text-muted">{{ tr('Подготовка, общение и изучение карточек в одном интерфейсе.', 'Prepare, communicate, and study cards in one interface.') }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm landing-mini-card">
+      <div class="card-body">
+        <div class="fw-semibold"><i class="fa-solid fa-shield text-success"></i> {{ tr('Контроль доступа', 'Access control') }}</div>
+        <div class="small text-muted">{{ tr('Комнаты с ограничением участников и доступом по приглашению.', 'Rooms with participant limits and invite-based access.') }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

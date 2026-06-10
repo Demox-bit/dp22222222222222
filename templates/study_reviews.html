@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center min-vh-75 align-items-center">
+  <div class="col-lg-7">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="fw-bold mb-0">{{ tr('Повторения карточек', 'Card reviews') }}</h4>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('learning_home') }}">{{ tr('Назад к изучению', 'Back to study') }}</a>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <span class="badge text-bg-primary">{{ tr('К повторению', 'Due') }}: {{ stats.due }}</span>
+      <span class="badge text-bg-secondary">{{ tr('Новые', 'New') }}: {{ stats.new }}</span>
+      <span class="badge text-bg-info">{{ tr('В обучении', 'Learning') }}: {{ stats.learning }}</span>
+      <span class="badge text-bg-success">{{ tr('В повторении', 'Review') }}: {{ stats.review }}</span>
+    </div>
+
+    {% if current_card %}
+      <div class="card shadow-sm border-0">
+        <div class="card-body text-center p-4">
+          <div class="text-muted small mb-2">{{ tr('Передняя сторона', 'Front side') }}</div>
+          <h3 class="fw-bold mb-4" id="review-term">{{ current_card.term }}</h3>
+          <div class="text-muted small mb-2 d-none" id="review-answer-label">{{ tr('Ответ', 'Answer') }}</div>
+          <div class="fs-5 mb-4 d-none" id="review-translation">{{ current_card.translation }}</div>
+          <div class="d-flex gap-2 justify-content-center flex-wrap" id="review-buttons" data-card-id="{{ current_card.id }}">
+            <button class="btn btn-outline-danger" type="button" data-grade="again">{{ tr('Снова', 'Again') }}</button>
+            <button class="btn btn-outline-primary" type="button" data-grade="good">{{ tr('Хорошо', 'Good') }}</button>
+            <button class="btn btn-outline-success" type="button" data-grade="easy">{{ tr('Легко', 'Easy') }}</button>
+          </div>
+          <div class="small text-muted mt-3" id="review-hint">{{ tr('Нажмите «Хорошо» или «Легко», чтобы увидеть ответ и подтвердить оценку.', 'Press “Good” or “Easy” to reveal the answer and confirm the grade.') }}</div>
+        </div>
+      </div>
+    {% else %}
+      <div class="card shadow-sm border-0">
+        <div class="card-body text-center p-5">
+          <h5 class="fw-bold mb-2">{{ tr('На сегодня карточек больше нет 🎉', 'No more cards for today 🎉') }}</h5>
+          <p class="text-muted mb-0">{{ tr('Нажмите «Назад к изучению», чтобы вернуться обратно.', 'Press “Back to study” to return.') }}</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const i18n = {
+      noCards: "{{ tr('На сегодня карточек больше нет 🎉', 'No more cards for today 🎉') }}",
+      backHint: "{{ tr('Нажмите «Назад к изучению», чтобы вернуться обратно.', 'Press “Back to study” to return.') }}",
+      revealHint: "{{ tr('Нажмите «Хорошо» или «Легко», чтобы увидеть ответ и подтвердить оценку.', 'Press “Good” or “Easy” to reveal the answer and confirm the grade.') }}",
+      due: "{{ tr('К повторению', 'Due') }}",
+      newLabel: "{{ tr('Новые', 'New') }}",
+      learning: "{{ tr('В обучении', 'Learning') }}",
+      review: "{{ tr('В повторении', 'Review') }}",
+      saveError: "{{ tr('Не удалось сохранить оценку. Обновите страницу и попробуйте снова.', 'Failed to save grade. Refresh and try again.') }}",
+      answerShownPrefix: "{{ tr('Ответ показан. Нажмите', 'Answer is shown. Press') }}",
+      good: "{{ tr('Хорошо', 'Good') }}",
+      easy: "{{ tr('Легко', 'Easy') }}",
+      confirmSuffix: "{{ tr('ещё раз для подтверждения.', 'again to confirm.') }}",
+    };
+    const buttonsWrap = document.getElementById('review-buttons');
+    if (!buttonsWrap) return;
+    const statsDue = document.querySelector('.badge.text-bg-primary');
+    const statsNew = document.querySelector('.badge.text-bg-secondary');
+    const statsLearning = document.querySelector('.badge.text-bg-info');
+    const statsReview = document.querySelector('.badge.text-bg-success');
+    const term = document.getElementById('review-term');
+    const translation = document.getElementById('review-translation');
+    const answerLabel = document.getElementById('review-answer-label');
+    const hint = document.getElementById('review-hint');
+    let pendingConfirmGrade = null;
+
+    const applyPayload = (payload) => {
+      if (!payload.current_card) {
+        term.textContent = i18n.noCards;
+        translation.classList.add('d-none');
+        answerLabel.classList.add('d-none');
+        buttonsWrap.classList.add('d-none');
+        hint.textContent = i18n.backHint;
+      } else {
+        buttonsWrap.dataset.cardId = payload.current_card.id;
+        term.textContent = payload.current_card.term;
+        translation.textContent = payload.current_card.translation;
+        translation.classList.add('d-none');
+        answerLabel.classList.add('d-none');
+        buttonsWrap.classList.remove('d-none');
+        hint.textContent = i18n.revealHint;
+      }
+      pendingConfirmGrade = null;
+      if (payload.stats) {
+        if (statsDue) statsDue.textContent = `${i18n.due}: ${payload.stats.due}`;
+        if (statsNew) statsNew.textContent = `${i18n.newLabel}: ${payload.stats.new}`;
+        if (statsLearning) statsLearning.textContent = `${i18n.learning}: ${payload.stats.learning}`;
+        if (statsReview) statsReview.textContent = `${i18n.review}: ${payload.stats.review}`;
+      }
+    };
+
+    const submitGrade = async (grade) => {
+      const cardId = Number(buttonsWrap.dataset.cardId || 0);
+      if (!cardId) return;
+      const response = await fetch('{{ url_for("api_study_reviews_grade") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ card_id: cardId, grade }),
+      });
+      if (!response.ok) {
+        hint.textContent = i18n.saveError;
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (data && data.ok) applyPayload(data);
+    };
+
+    buttonsWrap.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-grade]');
+      if (!btn) return;
+      const grade = btn.dataset.grade;
+      if ((grade === 'good' || grade === 'easy') && !pendingConfirmGrade) {
+        pendingConfirmGrade = grade;
+        translation.classList.remove('d-none');
+        answerLabel.classList.remove('d-none');
+        hint.textContent = `${i18n.answerShownPrefix} «${grade === 'good' ? i18n.good : i18n.easy}» ${i18n.confirmSuffix}`;
+        return;
+      }
+      await submitGrade(grade);
+    });
+  });
+</script>
+{% endblock %}

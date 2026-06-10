@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card shadow-sm border-0">
+  <div class="card-body">
+    <h4 class="fw-bold">Сохраненные сессии подготовки</h4>
+    {% if sessions %}
+      <div class="list-group mt-3">
+        {% for session in sessions %}
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <div>
+                <div class="fw-bold">Сессия #{{ session.id }}</div>
+                <div class="text-muted small">{{ session.created_at.strftime('%d.%m.%Y %H:%M') }}</div>
+                <div class="mt-2">
+                  <strong>Текст:</strong>
+                  <div class="text-muted">{{ session.transcript_text or '—' }}</div>
+                </div>
+                <div class="mt-2">
+                  <strong>Исправления:</strong>
+                  <div class="text-muted">{{ session.corrected_text or '—' }}</div>
+                </div>
+              </div>
+              <div class="text-end">
+                <span class="badge pill-badge prep-status">
+                  <i class="fa-solid fa-circle-check"></i> готово
+                </span>
+                <form method="post" action="{{ url_for('preparation_session_remove', session_id=session.id) }}" class="mt-2">
+                  <button class="btn btn-outline-danger btn-sm w-100">
+                    <i class="fa-solid fa-trash"></i> Удалить
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted mt-3">Пока нет сохраненных сессий.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

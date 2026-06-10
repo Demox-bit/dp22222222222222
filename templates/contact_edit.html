@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold mb-3">Редактирование собеседника</h4>
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">Имя</label>
+            <input class="form-control" name="name" value="{{ contact.name }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Пол</label>
+            <select class="form-select" name="gender">
+              <option value="" {% if not contact.gender %}selected{% endif %}>--</option>
+              <option value="male" {% if contact.gender == 'male' %}selected{% endif %}>Мужской</option>
+              <option value="female" {% if contact.gender == 'female' %}selected{% endif %}>Женский</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Язык</label>
+              <select class="form-select" name="language_id" data-custom-language-select>
+                <option value="">-- выберите --</option>
+                {% for language in languages %}
+                  <option value="{{ language.id }}" {% if contact.language_id == language.id %}selected{% endif %}>{{ language.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6 mb-3" data-custom-language-block>
+              <label class="form-label">Свой вариант языка</label>
+              <input class="form-control" name="custom_language" placeholder="Например, Татарский">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Интересы</label>
+            <textarea class="form-control" name="interests" rows="3">{{ contact.interests or '' }}</textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Речевые привычки</label>
+            <textarea class="form-control" name="speech_habits" rows="3">{{ contact.speech_habits or '' }}</textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Заметки</label>
+            <textarea class="form-control" name="notes" rows="3">{{ contact.notes or '' }}</textarea>
+          </div>
+          {% if not contact.linked_user_id %}
+          <div class="mb-3">
+            <label class="form-label">Тип контакта</label>
+            <select class="form-select" name="contact_type">
+              <option value="manual" {% if contact.contact_type == 'manual' %}selected{% endif %}>manual</option>
+              <option value="native" {% if contact.contact_type == 'native' %}selected{% endif %}>native</option>
+            </select>
+          </div>
+          {% endif %}
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Назад</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

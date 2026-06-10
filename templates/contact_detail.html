@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <h3 class="fw-bold">{{ contact.name }}</h3>
+            <p class="text-muted">{{ contact.interests or 'Нет интересов' }}</p>
+          </div>
+          <span class="badge bg-secondary pill-badge">
+            <i class="fa-solid fa-user-tag status-icon"></i>{{ contact.contact_type }}
+          </span>
+        </div>
+        <div class="mt-3">
+          <p><strong>Пол:</strong> {{ gender_display(contact.gender) }}</p>
+          <p><strong>Язык:</strong> {{ language_display_name(contact_language(contact)) or '—' }}</p>
+          <p><strong>Привычки речи:</strong> {{ contact.speech_habits or '—' }}</p>
+          <p><strong>Заметки:</strong> {{ contact.notes or '—' }}</p>
+          <p><strong>Дополнительные поля:</strong></p>
+          <ul>
+            {% for field in contact.custom_fields %}
+              <li>{{ field.field_name }} — {{ field.field_value }}</li>
+            {% else %}
+              <li class="text-muted">Нет дополнительных данных</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h5 class="fw-bold">Изучение</h5>
+        <p class="text-muted">Создавайте карточки в отдельном разделе.</p>
+        <a class="btn btn-outline-primary w-100" href="{{ url_for('learning_home') }}">Перейти в изучение</a>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('contact_delete', contact_id=contact.id) }}" class="mt-3">
+      <button class="btn btn-outline-danger w-100">
+        <i class="fa-solid fa-trash"></i> Удалить собеседника
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ t.admin_users }}</h4>
+        <table class="table table-hover mt-3">
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>{{ t.admin_name }}</th>
+              <th>{{ t.admin_role }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in users %}
+              <tr>
+                <td>{{ user.email }}</td>
+                <td>{{ user.display_name or user.username }}</td>
+                <td>
+                  {% if user.is_owner %}
+                    {{ t.admin_owner }}
+                  {% elif user.has_role('admin') %}
+                    {{ t.admin_admin }}
+                  {% else %}
+                    {{ t.admin_user }}
+                  {% endif %}
+                </td>
+                <td>
+                  {% if current_user.is_owner and not user.is_owner %}
+                    {% if user.has_role('admin') %}
+                      <form method="post" class="d-inline">
+                        <input type="hidden" name="action" value="remove_admin">
+                        <input type="hidden" name="user_id" value="{{ user.id }}">
+                        <button class="btn btn-sm btn-outline-danger">{{ t.admin_remove_admin }}</button>
+                      </form>
+                    {% else %}
+                      <form method="post" class="d-inline">
+                        <input type="hidden" name="action" value="make_admin">
+                        <input type="hidden" name="user_id" value="{{ user.id }}">
+                        <button class="btn btn-sm btn-outline-primary">{{ t.admin_make_admin }}</button>
+                      </form>
+                    {% endif %}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ t.admin_ai_settings }}</h4>
+        {% if current_user.is_owner %}
+          <form method="post">
+            <input type="hidden" name="action" value="update_ai">
+            <div class="mb-3">
+              <label class="form-label">Base URL</label>
+              <input class="form-control" name="base_url" value="{{ ai_setting.base_url if ai_setting else '' }}">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">API Key</label>
+              <input class="form-control" name="api_key" value="{{ ai_setting.api_key if ai_setting else '' }}">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Model</label>
+              <input class="form-control" name="model" value="{{ ai_setting.model if ai_setting else '' }}">
+            </div>
+            <button class="btn btn-primary w-100">{{ t.admin_save }}</button>
+          </form>
+        {% else %}
+          <p class="text-muted">{{ t.admin_owner_ai_only }}</p>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card shadow-sm border-0 mt-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ t.admin_whisper_settings }}</h4>
+        {% if current_user.is_owner %}
+          <form method="post">
+            <input type="hidden" name="action" value="update_whisper">
+            <div class="mb-3">
+              <label class="form-label">Whisper Base URL</label>
+              <input class="form-control" name="whisper_base_url" value="{{ whisper_setting.base_url if whisper_setting else '' }}">
+            </div>
+            <button class="btn btn-primary w-100">{{ t.admin_save }}</button>
+          </form>
+        {% else %}
+          <p class="text-muted">{{ t.admin_owner_whisper_only }}</p>
+        {% endif %}
+      </div>
+    </div>
+    {% if current_user.is_owner and software_info %}
+    <div class="card shadow-sm border-0 mt-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ t.admin_software_info }}</h4>
+        <p class="text-muted small mb-3">{{ t.admin_software_hint }}</p>
+        <ul class="list-group list-group-flush small">
+          <li class="list-group-item d-flex justify-content-between"><span>Python</span><code>{{ software_info.python }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>Flask</span><code>{{ software_info.flask }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>SQLAlchemy</span><code>{{ software_info.sqlalchemy }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>PyMySQL</span><code>{{ software_info.pymysql }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>Platform</span><code>{{ software_info.platform }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>Host</span><code>{{ software_info.hostname }}</code></li>
+          <li class="list-group-item d-flex justify-content-between"><span>App env</span><code>{{ software_info.app_env }}</code></li>
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+    <div class="card shadow-sm border-0 mt-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ t.admin_runtime_flags }}</h4>
+        <p class="text-muted small mb-3">{{ t.admin_runtime_hint }}</p>
+        <div class="d-flex flex-column gap-3">
+          {% for key, description in runtime_flags_info.items() %}
+            <div class="runtime-flag-item p-3 rounded-3">
+              <div class="form-check form-switch mb-1">
+                <input
+                  class="form-check-input js-runtime-flag"
+                  type="checkbox"
+                  role="switch"
+                  id="runtime-{{ key }}"
+                  data-key="{{ key }}"
+                  {% if runtime_flags.get(key) %}checked{% endif %}
+                >
+                <label class="form-check-label fw-semibold" for="runtime-{{ key }}">{{ key }}</label>
+              </div>
+              <div class="small text-muted">{{ description }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.js-runtime-flag').forEach((toggle) => {
+      toggle.addEventListener('change', async () => {
+        const previous = !toggle.checked;
+        try {
+          const response = await fetch("{{ url_for('admin_runtime_flags_update') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: toggle.dataset.key, enabled: toggle.checked }),
+          });
+          if (!response.ok) {
+            throw new Error('save_failed');
+          }
+        } catch (_) {
+          toggle.checked = previous;
+          window.alert('{{ t.admin_save_failed }}');
+        }
+      });
+    });
+  });
+</script>
+{% endblock %}

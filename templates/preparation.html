@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Подготовка к разговору', 'Conversation preparation') }}</h4>
+        <form method="post" id="prep-form">
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Выберите собеседника', 'Choose a contact') }}</label>
+            <select class="form-select" name="contact_id" id="prep-contact">
+              <option value="">{{ tr('— без привязки —', '— no contact —') }}</option>
+              {% for contact in contacts %}
+                <option value="{{ contact.id }}">{{ contact.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="card border-0 bg-light-subtle mb-3">
+            <div class="card-body">
+              <label class="form-label fw-semibold">{{ tr('Сформируйте список тем', 'Generate a topic list') }}</label>
+              <div class="text-muted small mb-2">{{ tr('Сервис учтёт интересы собеседника и ваши пожелания.', 'The service will consider your contact’s interests and your preferences.') }}</div>
+              <input class="form-control mb-2" id="topic-wishes" placeholder="{{ tr('Пожелания (опционально): например, темы для знакомства и хобби', 'Preferences (optional): e.g. topics for small talk and hobbies') }}">
+              <div class="input-group mb-2">
+                <span class="input-group-text">{{ tr('Тем', 'Topics') }}</span>
+                <input class="form-control" type="number" id="topic-count" value="5" min="1" max="20">
+                <button type="button" class="btn btn-outline-primary" id="topic-generate">{{ tr('Предложить темы', 'Suggest topics') }}</button>
+                <button type="button" class="btn btn-outline-danger" id="topic-cancel">{{ tr('Отменить', 'Cancel') }}</button>
+              </div>
+              <div id="topic-result" class="text-muted small"></div>
+            </div>
+          </div>
+
+          <div class="card border-0 bg-light-subtle mb-3">
+            <div class="card-body">
+              <label class="form-label fw-semibold">{{ tr('Работа с аудио', 'Audio tools') }}</label>
+              <div class="text-muted small mb-2">{{ tr('Загрузите аудио или запишите голос прямо в браузере.', 'Upload audio or record your voice directly in the browser.') }}</div>
+              <input class="d-none" type="file" id="audio-file" accept="audio/*">
+              <div class="input-group">
+                <button class="btn btn-outline-secondary" type="button" id="audio-file-trigger">{{ tr('Обзор', 'Browse') }}</button>
+                <input class="form-control" type="text" id="audio-file-name" value="{{ tr('Файл не выбран', 'No file chosen') }}" readonly>
+              </div>
+              <div class="d-flex gap-2 mt-2 flex-wrap align-items-center">
+                <button type="button" class="btn btn-outline-danger" id="record-audio-start">
+                  <i class="fa-solid fa-microphone"></i> {{ tr('Записать', 'Record') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="record-audio-stop" disabled>
+                  <i class="fa-solid fa-stop"></i> {{ tr('Остановить', 'Stop') }}
+                </button>
+                <span class="recording-status d-none" id="recording-status">
+                  <span class="recording-dot"></span> {{ tr('Идет запись...', 'Recording...') }}
+                </span>
+              </div>
+              <audio id="recorded-audio-preview" class="w-100 mt-2 d-none" controls></audio>
+              <button type="button" class="btn btn-outline-secondary mt-2" id="transcribe">{{ tr('Расшифровать', 'Transcribe') }}</button>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Текст расшифровки', 'Transcript text') }}</label>
+            <textarea class="form-control" name="transcript_text" id="transcript" rows="4" readonly></textarea>
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" id="unlock-text">
+              <label class="form-check-label" for="unlock-text">{{ tr('Разрешить редактирование', 'Allow editing') }}</label>
+            </div>
+            <div class="d-flex gap-2 mt-2 flex-wrap">
+              <button class="btn btn-outline-warning btn-sm" type="button" id="mark-fragment">
+                <i class="fa-solid fa-star"></i> {{ tr('Отметить выделенный фрагмент как важный', 'Mark selected fragment as important') }}
+              </button>
+              <input class="form-control form-control-sm" id="fragment-topic" placeholder="{{ tr('Тема фрагмента (опционально)', 'Fragment topic (optional)') }}">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Проверка ошибок', 'Error checking') }}</label>
+            <textarea class="form-control" name="corrected_text" id="corrected" rows="4" placeholder="{{ tr('Здесь будут подсказки от ИИ', 'AI hints will appear here') }}" readonly></textarea>
+            <button type="button" class="btn btn-outline-primary mt-2" id="check-ai">{{ tr('Проверить с ИИ', 'Check with AI') }}</button>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary">{{ tr('Сохранить подготовку', 'Save preparation') }}</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('preparation_sessions') }}">{{ tr('Просмотр сессий', 'View sessions') }}</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('Советы перед разговором', 'Tips before conversation') }}</h5>
+        <ul class="list-unstyled mt-3">
+          <li class="mb-2"><i class="fa-solid fa-circle-check text-success"></i> {{ tr('Уточните цели общения', 'Clarify your conversation goals') }}</li>
+          <li class="mb-2"><i class="fa-solid fa-circle-check text-success"></i> {{ tr('Продумайте 3-5 тем', 'Prepare 3-5 topics') }}</li>
+          <li class="mb-2"><i class="fa-solid fa-circle-check text-success"></i> {{ tr('Подготовьте карточки слов', 'Prepare vocabulary cards') }}</li>
+          <li class="mb-2"><i class="fa-solid fa-circle-check text-success"></i> {{ tr('Проверьте техническую связь', 'Check technical setup') }}</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card shadow-sm border-0 mt-4">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('История версий подготовки', 'Preparation version history') }}</h5>
+        {% if recent_versions %}
+          <div class="list-group list-group-flush mt-2">
+            {% for version in recent_versions %}
+              <div class="list-group-item px-0">
+                <div class="small text-muted">{{ version.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ version.source }}</div>
+                <div class="small">{{ (version.transcript_text or '—')[:120] }}{% if version.transcript_text and version.transcript_text|length > 120 %}...{% endif %}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted small mb-0">{{ tr('Пока нет сохраненных версий.', 'No saved versions yet.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

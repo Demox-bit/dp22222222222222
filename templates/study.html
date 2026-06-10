@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+{% block content %}
+{% if external_debug %}
+<div class="alert alert-warning shadow-sm d-none" id="study-debug-alert" role="alert"></div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Сессии подготовки', 'Preparation sessions') }}</h4>
+        <p class="text-muted">{{ tr('Выберите сохраненную сессию, чтобы использовать её текст для карточек.', 'Choose a saved session to use its text for cards.') }}</p>
+        <select class="form-select" id="study-session">
+          <option value="general" data-topic="{{ tr('Общие заметки', 'General notes') }}" selected>{{ tr('Общие заметки', 'General notes') }}</option>
+          {% for session in prep_sessions %}
+            <option value="{{ session.id }}" data-topic="{{ tr('Сессия', 'Session') }} #{{ session.id }}" data-text="{{ session.transcript_text|default('')|e }}">
+              {% if session.corrections_json and session.corrections_json.get('source') == 'conversation_room' %}
+                {{ tr('Сессия', 'Session') }} {{ session.corrections_json.get('access_code', tr('без кода', 'no code')) }}
+              {% else %}
+                #{{ session.id }} · {{ session.created_at.strftime('%d.%m.%Y %H:%M') }}
+              {% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <div class="mt-3">
+          <div class="d-inline-flex align-items-center gap-2 mb-1">
+            <label class="form-label mb-0">{{ tr('Текст сессии', 'Session text') }}</label>
+            <button class="btn btn-sm btn-outline-secondary py-0 px-2" type="button" id="study-text-edit-toggle" title="{{ tr('Редактировать текст', 'Edit text') }}">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+          </div>
+          <textarea class="form-control" id="study-text" rows="4" readonly></textarea>
+          <div class="form-text mt-1">{{ tr('Выделите фрагмент в тексте и нажмите', 'Select a text fragment and press') }} <strong>Alt + M</strong>, {{ tr('чтобы пометить его как важный маркером', 'to mark it as important with') }} <code>[[!...!]]</code>.</div>
+          <input class="form-control form-control-sm mt-2" id="study-fragment-topic" value="{{ tr('Общие заметки', 'General notes') }}" placeholder="{{ tr('Тема важных фрагментов', 'Important fragments topic') }}">
+          <div id="study-fragment-hint" class="small text-muted mt-1"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Темы словаря', 'Vocabulary topics') }}</h4>
+        <div class="d-flex gap-2 mb-2">
+          <input class="form-control" id="study-topic-name" placeholder="{{ tr('Новая тема (например, Путешествия)', 'New topic (e.g. Travel)') }}">
+          <button class="btn btn-outline-primary" type="button" id="study-topic-add">{{ tr('Добавить', 'Add') }}</button>
+        </div>
+        <select class="form-select mb-2" id="study-topic-select">
+          <option value="">{{ tr('— без темы —', '— no topic —') }}</option>
+          {% for topic in vocabulary_topics %}
+            <option value="{{ topic.id }}">{{ topic.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-danger btn-sm" type="button" id="study-topic-delete">{{ tr('Удалить выбранную тему', 'Delete selected topic') }}</button>
+        </div>
+        <div class="form-text mt-2">{{ tr('Тема словаря используется для группировки и поиска сохранённых карточек. При генерации ИИ выбранная тема также добавляется в контекст запроса.', 'Vocabulary topic is used to group and search saved cards. During AI generation the selected topic is also added to request context.') }}</div>
+      </div>
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Собеседники', 'Contacts') }}</h4>
+        <p class="text-muted">{{ tr('Можно использовать интересы собеседника для тематических карточек.', 'You can use contact interests for themed cards.') }}</p>
+        <select class="form-select" id="study-contact">
+          <option value="">{{ tr('— без привязки —', '— no contact —') }}</option>
+          {% for contact in contacts %}
+            <option value="{{ contact.id }}">{{ contact.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Генерация карточек', 'Card generation') }}</h4>
+        <div class="mb-2">
+          <label class="form-label">{{ tr('Язык задней стороны карточки (Back)', 'Card back language') }}</label>
+          <select class="form-select" id="study-back-language-mode">
+            <option value="ai">{{ tr('Язык ИИ', 'AI language') }}: {{ current_user.ai_response_language }} {{ tr('(по умолчанию)', '(default)') }}</option>
+            <option value="contact">{{ tr('Язык собеседника (по выбранному собеседнику)', 'Contact language (from selected contact)') }}</option>
+            <option value="custom">{{ tr('Свой язык', 'Custom language') }}</option>
+          </select>
+          <input class="form-control mt-2 d-none" id="study-custom-back-language" placeholder="{{ tr('Свой язык: например, Татарский', 'Custom language: e.g. Tatar') }}">
+          <div class="form-text" id="study-contact-language-hint"></div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">{{ tr('Пожелания к карточкам (опционально)', 'Card preferences (optional)') }}</label>
+          <input class="form-control" id="study-wishes" placeholder="{{ tr('Например: сделай тематические карточки по рыбалке', 'For example: create themed cards about fishing') }}">
+          <div class="form-text">{{ tr('Можно оставить пустым — это поле необязательно.', 'You can leave it empty — this field is optional.') }}</div>
+        </div>
+        <div class="input-group mb-2">
+          <span class="input-group-text">{{ tr('Кол-во', 'Count') }}</span>
+          <input class="form-control" type="number" id="study-count" value="10" min="1" max="30">
+          <button class="btn btn-primary" id="study-generate" type="button">{{ tr('Сгенерировать', 'Generate') }}</button>
+          <button class="btn btn-outline-secondary" id="study-cancel" type="button">{{ tr('Отмена', 'Cancel') }}</button>
+          {% if external_debug %}
+          <span class="input-group-text bg-light">
+            <input class="form-check-input mt-0" type="checkbox" id="study-debug-local" aria-label="{{ tr('Локальные debug-карточки', 'Local debug cards') }}">
+          </span>
+          {% endif %}
+        </div>
+        {% if external_debug %}
+        <div class="form-text">[DEBUG] {{ tr('Включите галочку, чтобы генерировать 2 локальные карточки без запроса к ИИ.', 'Enable to generate 2 local cards without AI request.') }}</div>
+        {% endif %}
+        <div id="study-result" class="mt-3"></div>
+        {% if card_provider != 'anki' %}
+          <div class="d-grid mt-3">
+            <button class="btn btn-primary" id="study-save-local" type="button">{{ tr('Сохранить все карточки', 'Save all cards') }}</button>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('Важные фрагменты', 'Important fragments') }}</h5>
+        <div id="learning-fragments-list" class="d-flex flex-column gap-2 mb-3">
+          {% if fragments %}
+            {% for fragment in fragments %}
+              <div class="fragment-pill d-flex justify-content-between align-items-center" data-fragment-id="{{ fragment.id }}" data-fragment="{{ fragment.text }}">
+                <span>{{ fragment.text }}</span>
+                <button type="button" class="btn btn-sm btn-link text-danger p-0 ms-2 fragment-delete" title="{{ tr('Удалить фрагмент', 'Delete fragment') }}">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="text-muted small">{{ tr('Пока нет важных фрагментов.', 'No important fragments yet.') }}</div>
+          {% endif %}
+        </div>
+        <hr>
+        <h5 class="fw-bold">{{ tr('Экспорт в Anki', 'Export to Anki') if card_provider == 'anki' else tr('Повторения на сайте', 'Site reviews') }}</h5>
+        <div class="d-grid gap-2">
+          {% if card_provider == 'anki' %}
+            <button class="btn btn-outline-primary" id="study-anki" type="button">{{ tr('Добавить в Anki', 'Add to Anki') }}</button>
+            <button class="btn btn-outline-secondary" id="study-csv" type="button">{{ tr('Скачать CSV', 'Download CSV') }}</button>
+          {% else %}
+            <a class="btn btn-outline-primary" href="{{ url_for('learning_reviews_page') }}">{{ tr('Открыть повторения', 'Open reviews') }}</a>
+            <a class="btn btn-outline-secondary" href="{{ url_for('learning_cards_page') }}">{{ tr('Открыть карточки', 'Open cards') }}</a>
+          {% endif %}
+        </div>
+        <hr>
+        <h6 class="fw-bold">{{ tr('Последние добавленные карточки', 'Recently added cards') }}</h6>
+        <div id="study-topic-cards" class="small text-muted">{{ tr('Здесь появятся последние карточки после сохранения.', 'Latest cards will appear here after save.') }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script id="study-contact-languages" type="application/json">{{ contact_language_map|tojson }}</script>
+{% endblock %}

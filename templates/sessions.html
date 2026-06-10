@@ -1,0 +1,528 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Сессии общения', 'Conversation sessions') }}</h4>
+        <form method="post" action="{{ url_for('sessions_new') }}" class="mb-4">
+          <label class="form-label" for="session-invitee-type">{{ tr('Есть ли у приглашенного пользователя аккаунт на сайте?', 'Does the invited person have a site account?') }}</label>
+          <select class="form-select mb-3" id="session-invitee-type" name="invitee_type">
+            <option value="guest">{{ tr('Нет аккаунта — пригласить по email', 'No account — invite by email') }}</option>
+            <option value="registered">{{ tr('Есть аккаунт — выбрать пользователя сайта', 'Has account — choose a site user') }}</option>
+          </select>
+          <div id="session-guest-email-block">
+            <label class="form-label">{{ tr('Email гостя (если нет аккаунта)', 'Guest email (if no account)') }}</label>
+            <div class="input-group">
+              <input class="form-control" id="session-guest-email" name="guest_email" placeholder="guest@mail.com" type="email" required>
+              <button class="btn btn-primary">{{ tr('Создать ссылку', 'Create link') }}</button>
+            </div>
+          </div>
+          <div id="session-registered-user-block" class="d-none">
+            <label class="form-label" for="session-guest-user-id">{{ tr('Пользователь сайта', 'Site user') }}</label>
+            <div class="input-group">
+              <select class="form-select" id="session-guest-user-id" name="guest_user_id" disabled>
+                <option value="">{{ tr('Выберите пользователя', 'Choose a user') }}</option>
+                {% for user in registered_users %}
+                  <option value="{{ user.id }}">{{ user.display_name or user.username }} ({{ user.email }})</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-primary">{{ tr('Создать ссылку', 'Create link') }}</button>
+            </div>
+            {% if not registered_users %}
+              <div class="form-text text-warning">{{ tr('Нет доступных пользователей для приглашения: ваш аккаунт скрыт из списка.', 'No users are available to invite: your account is hidden from the list.') }}</div>
+            {% else %}
+              <div class="form-text">{{ tr('По этой ссылке сможет войти только выбранный пользователь после входа в свой аккаунт.', 'Only the selected user can open this link after signing in to their account.') }}</div>
+            {% endif %}
+          </div>
+        </form>
+        {% if sessions %}
+          <div class="list-group">
+            {% for session in sessions %}
+              <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong>
+                      <a class="text-decoration-none text-reset" href="{{ url_for('sessions_room', access_code=session.access_code) }}">
+                        {{ tr('Сессия', 'Session') }} #{{ session.id }}
+                      </a>
+                    </strong>
+                    <div class="text-muted small">{{ tr('Код', 'Code') }}: {{ session.access_code }}</div>
+                    {% set invitee_user = registered_user_by_id.get(session.guest_user_id) if session.guest_user_id else none %}
+                    <div class="text-muted small">
+                      {{ tr('Приглашен', 'Invited') }}:
+                      {% if invitee_user %}
+                        {{ invitee_user.display_name or invitee_user.username }} ({{ invitee_user.email }})
+                      {% else %}
+                        {{ session.guest_email }}
+                      {% endif %}
+                    </div>
+                    {% if session.starts_at %}
+                      <div class="text-muted small">{{ tr('Начало', 'Start') }}: {{ session.starts_at.strftime('%d/%m/%Y %H:%M') }}</div>
+                    {% endif %}
+                  </div>
+                  <span class="pill-badge {{ 'session-status-active' if session.status == 'active' else 'session-status-inactive' }}">
+                    {% if session.status == 'active' %}
+                      <i class="fa-solid fa-circle-check status-icon"></i>{{ tr('Комната активна', 'Room is active') }}
+                    {% else %}
+                      <i class="fa-solid fa-circle status-icon"></i>{{ tr('Комната не активна', 'Room is inactive') }}
+                    {% endif %}
+                  </span>
+                </div>
+                <div class="mt-2 d-flex flex-wrap gap-2">
+                  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('sessions_room', access_code=session.access_code) }}">{{ tr('Открыть комнату', 'Open room') }}</a>
+                  <button
+                    class="btn btn-outline-primary btn-sm js-qr-btn"
+                    type="button"
+                    data-room-link="{{ url_for('sessions_room', access_code=session.access_code, _external=True) }}"
+                  >
+                    {{ tr('QR-код', 'QR code') }}
+                  </button>
+                  <button
+                    class="btn btn-outline-info btn-sm js-participants-btn"
+                    type="button"
+                    data-url="{{ url_for('sessions_participants', session_id=session.id) }}"
+                  >
+                    {{ tr('Участники', 'Participants') }} ({{ participants_count.get(session.id, 0) }}/2)
+                  </button>
+                  <button
+                    class="btn btn-outline-warning btn-sm js-feedback-btn"
+                    type="button"
+                    data-bs-toggle="modal"
+                    data-bs-target="#sessionFeedbackModal"
+                    data-session-id="{{ session.id }}"
+                    data-session-title="{{ tr('Сессия', 'Session') }} #{{ session.id }}"
+                    data-fluency="{{ feedback_by_session[session.id].fluency_score if feedback_by_session.get(session.id) else '' }}"
+                    data-clarity="{{ feedback_by_session[session.id].clarity_score if feedback_by_session.get(session.id) else '' }}"
+                    data-grammar="{{ feedback_by_session[session.id].grammar_score if feedback_by_session.get(session.id) else '' }}"
+                    data-comment="{{ feedback_by_session[session.id].comment if feedback_by_session.get(session.id) and feedback_by_session[session.id].comment else '' }}"
+                    data-tags="{{ (feedback_by_session[session.id].tags|map(attribute='tag_id')|list|join(',')) if feedback_by_session.get(session.id) else '' }}"
+                  >
+                    {{ tr('Изменить оценку', 'Edit rating') if feedback_by_session.get(session.id) else tr('Оценить сессию', 'Rate session') }}
+                  </button>
+                  <button
+                    class="btn btn-outline-danger btn-sm js-delete-session-btn"
+                    type="button"
+                    data-bs-toggle="modal"
+                    data-bs-target="#deleteSessionModal"
+                    data-delete-url="{{ url_for('sessions_delete', session_id=session.id) }}"
+                    data-session-title="{{ tr('Сессия', 'Session') }} #{{ session.id }}"
+                  >
+                    {{ tr('Удалить', 'Delete') }}
+                  </button>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted">{{ tr('Сессии еще не созданы.', 'No sessions created yet.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('Сессии с моим участием', 'Sessions with my participation') }}</h5>
+        {% if participating_sessions %}
+          <div class="list-group mt-2">
+            {% for session in participating_sessions %}
+              <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong>
+                      <a class="text-decoration-none text-reset" href="{{ url_for('sessions_room', access_code=session.access_code) }}">
+                        {{ tr('Сессия', 'Session') }} #{{ session.id }}
+                      </a>
+                    </strong>
+                    <div class="text-muted small">{{ tr('Код', 'Code') }}: {{ session.access_code }}</div>
+                    {% set host_user = registered_user_by_id.get(session.host_id) %}
+                    <div class="text-muted small">
+                      {{ tr('Организатор', 'Host') }}:
+                      {% if host_user %}
+                        {{ host_user.display_name or host_user.username }} ({{ host_user.email }})
+                      {% else %}
+                        #{{ session.host_id }}
+                      {% endif %}
+                    </div>
+                    {% if session.starts_at %}
+                      <div class="text-muted small">{{ tr('Начало', 'Start') }}: {{ session.starts_at.strftime('%d/%m/%Y %H:%M') }}</div>
+                    {% endif %}
+                  </div>
+                  <span class="pill-badge {{ 'session-status-active' if session.status == 'active' else 'session-status-inactive' }}">
+                    {% if session.status == 'active' %}
+                      <i class="fa-solid fa-circle-check status-icon"></i>{{ tr('Комната активна', 'Room is active') }}
+                    {% else %}
+                      <i class="fa-solid fa-circle status-icon"></i>{{ tr('Комната не активна', 'Room is inactive') }}
+                    {% endif %}
+                  </span>
+                </div>
+                <div class="mt-2 d-flex flex-wrap gap-2">
+                  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('sessions_room', access_code=session.access_code) }}">{{ tr('Открыть комнату', 'Open room') }}</a>
+                  <button
+                    class="btn btn-outline-primary btn-sm js-qr-btn"
+                    type="button"
+                    data-room-link="{{ url_for('sessions_room', access_code=session.access_code, _external=True) }}"
+                  >
+                    {{ tr('QR-код', 'QR code') }}
+                  </button>
+                  <button
+                    class="btn btn-outline-info btn-sm js-participants-btn"
+                    type="button"
+                    data-url="{{ url_for('sessions_participants', session_id=session.id) }}"
+                  >
+                    {{ tr('Участники', 'Participants') }} ({{ participants_count.get(session.id, 0) }}/2)
+                  </button>
+                  <button
+                    class="btn btn-outline-warning btn-sm js-feedback-btn"
+                    type="button"
+                    data-bs-toggle="modal"
+                    data-bs-target="#sessionFeedbackModal"
+                    data-session-id="{{ session.id }}"
+                    data-session-title="{{ tr('Сессия', 'Session') }} #{{ session.id }}"
+                    data-fluency="{{ feedback_by_session[session.id].fluency_score if feedback_by_session.get(session.id) else '' }}"
+                    data-clarity="{{ feedback_by_session[session.id].clarity_score if feedback_by_session.get(session.id) else '' }}"
+                    data-grammar="{{ feedback_by_session[session.id].grammar_score if feedback_by_session.get(session.id) else '' }}"
+                    data-comment="{{ feedback_by_session[session.id].comment if feedback_by_session.get(session.id) and feedback_by_session[session.id].comment else '' }}"
+                    data-tags="{{ (feedback_by_session[session.id].tags|map(attribute='tag_id')|list|join(',')) if feedback_by_session.get(session.id) else '' }}"
+                  >
+                    {{ tr('Изменить оценку', 'Edit rating') if feedback_by_session.get(session.id) else tr('Оценить сессию', 'Rate session') }}
+                  </button>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mb-0 mt-2">{{ tr('Пока нет сессий, где вы приглашены участником.', 'No sessions where you are invited as a participant yet.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('Оценки сессий', 'Session ratings') }}</h5>
+        {% if feedback_entries %}
+          <div class="list-group list-group-flush mt-2">
+            {% for entry in feedback_entries %}
+              <div class="list-group-item feedback-summary-item" data-feedback-session-id="{{ entry.conversation_session_id }}">
+                <div class="d-flex justify-content-between align-items-center">
+                  <button
+                    class="btn btn-link p-0 text-decoration-none fw-semibold js-feedback-btn"
+                    type="button"
+                    data-bs-toggle="modal"
+                    data-bs-target="#sessionFeedbackModal"
+                    data-session-id="{{ entry.conversation_session_id }}"
+                    data-session-title="{{ tr('Сессия', 'Session') }} #{{ entry.conversation_session_id }}"
+                    data-fluency="{{ entry.fluency_score }}"
+                    data-clarity="{{ entry.clarity_score }}"
+                    data-grammar="{{ entry.grammar_score }}"
+                    data-comment="{{ entry.comment if entry.comment else '' }}"
+                    data-tags="{{ entry.tags|map(attribute='tag_id')|list|join(',') }}"
+                  >{{ tr('Сессия', 'Session') }} #{{ entry.conversation_session_id }}</button>
+                  <span class="badge rounded-pill text-bg-light js-feedback-avg">
+                    {{ tr('Ср. балл', 'Avg score') }} {{ '%.1f'|format((entry.fluency_score + entry.clarity_score + entry.grammar_score) / 3) }}
+                  </span>
+                </div>
+                <div class="small text-muted js-feedback-scores">
+                  {{ tr('Беглость', 'Fluency') }}: {{ entry.fluency_score }} · {{ tr('Ясность', 'Clarity') }}: {{ entry.clarity_score }} · {{ tr('Грамматика', 'Grammar') }}: {{ entry.grammar_score }}
+                </div>
+                {% if entry.tags %}
+                  <div class="d-flex flex-wrap gap-2 mt-2 js-feedback-tags">
+                    {% for map_item in entry.tags %}
+                      {% set tag = tag_by_id.get(map_item.tag_id) %}
+                      {% if tag %}
+                        <span class="feedback-tag-badge {{ 'feedback-tag-badge-peer' if tag.target_type == 'peer' else 'feedback-tag-badge-self' }}">{{ tag_name(tag) }}</span>
+                      {% endif %}
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <div class="d-flex flex-wrap gap-2 mt-2 js-feedback-tags"></div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mb-0 mt-2">{{ tr('Пока нет оценок. Добавьте первую в карточке сессии.', 'No ratings yet. Add the first one in a session card.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h5 class="fw-bold">{{ tr('Как работает доступ', 'How access works') }}</h5>
+        <ul class="mb-0 text-muted small">
+          <li>{{ tr('Создатель сессии может открыть комнату по кнопке «Открыть комнату».', 'Session creator can open the room using the “Open room” button.') }}</li>
+          <li>{{ tr('Гость без аккаунта подключается по email, а пользователь сайта — только под выбранным аккаунтом.', 'A guest without an account joins by email, and a site user joins only from the selected account.') }}</li>
+          <li>{{ tr('В комнате одновременно максимум 2 участника.', 'A room supports up to 2 participants simultaneously.') }}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="sessionQrModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">{{ tr('QR-код сессии', 'Session QR code') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tr('Закрыть', 'Close') }}"></button>
+      </div>
+      <div class="modal-body text-center">
+        <img id="session-qr-image" alt="{{ tr('QR-код ссылки на сессию', 'Session link QR code') }}" class="img-fluid mb-3" />
+        <input class="form-control" id="session-qr-link" readonly>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="participantsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">{{ tr('Участники комнаты', 'Room participants') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tr('Закрыть', 'Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <div id="participants-content" class="text-muted">{{ tr('Загрузка...', 'Loading...') }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="deleteSessionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="delete-session-form">
+        <div class="modal-header">
+          <h5 class="modal-title">{{ tr('Подтвердите удаление', 'Confirm deletion') }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tr('Закрыть', 'Close') }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="session-danger-note">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i>
+            {{ tr('Это действие удалит сессию, историю чата комнаты и связанные данные.', 'This will delete the session, room chat history, and related data.') }}
+          </div>
+          <p class="mb-0 mt-3">{{ tr('Вы действительно хотите удалить', 'Are you sure you want to delete') }} <strong id="delete-session-title"></strong>?</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ tr('Отмена', 'Cancel') }}</button>
+          <button type="submit" class="btn btn-danger">{{ tr('Удалить сессию', 'Delete session') }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="sessionFeedbackModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <form method="post" id="session-feedback-form">
+        <div class="modal-header">
+          <h5 class="modal-title" id="feedback-modal-title">{{ tr('Оценка сессии', 'Session rating') }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tr('Закрыть', 'Close') }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
+              <label class="form-label">{{ tr('Беглость', 'Fluency') }} (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="fluency_score" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ tr('Ясность', 'Clarity') }} (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="clarity_score" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ tr('Грамматика', 'Grammar') }} (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="grammar_score" required>
+            </div>
+          </div>
+          <label class="form-label">{{ tr('Комментарий', 'Comment') }}</label>
+          <textarea class="form-control mb-3" rows="3" name="comment" placeholder="{{ tr('Короткий отзыв о качестве общения', 'Short feedback about communication quality') }}"></textarea>
+          <label class="form-label">{{ tr('Теги про собеседника', 'Tags about partner') }}</label>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for tag in feedback_tags if tag.target_type == 'peer' %}
+              <div class="session-tag-chip session-tag-chip-peer">
+                <input class="form-check-input m-0" type="checkbox" id="feedback-tag-{{ tag.id }}" name="tag_ids" value="{{ tag.id }}">
+                <label class="session-tag-label" for="feedback-tag-{{ tag.id }}">{{ tag_name(tag) }}</label>
+              </div>
+            {% endfor %}
+          </div>
+          <label class="form-label">{{ tr('Теги про себя', 'Tags about yourself') }}</label>
+          <div class="d-flex flex-wrap gap-2">
+            {% for tag in feedback_tags if tag.target_type == 'self' %}
+              <div class="session-tag-chip session-tag-chip-self">
+                <input class="form-check-input m-0" type="checkbox" id="feedback-tag-{{ tag.id }}" name="tag_ids" value="{{ tag.id }}">
+                <label class="session-tag-label" for="feedback-tag-{{ tag.id }}">{{ tag_name(tag) }}</label>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ tr('Отмена', 'Cancel') }}</button>
+          <button type="submit" class="btn btn-primary">{{ tr('Сохранить оценку', 'Save rating') }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const qrModal = new bootstrap.Modal(document.getElementById('sessionQrModal'));
+    const participantsModal = new bootstrap.Modal(document.getElementById('participantsModal'));
+    const qrImage = document.getElementById('session-qr-image');
+    const qrLinkInput = document.getElementById('session-qr-link');
+    const participantsContent = document.getElementById('participants-content');
+    const deleteSessionForm = document.getElementById('delete-session-form');
+    const deleteSessionTitle = document.getElementById('delete-session-title');
+    const feedbackForm = document.getElementById('session-feedback-form');
+    const feedbackModalTitle = document.getElementById('feedback-modal-title');
+    const feedbackModalEl = document.getElementById('sessionFeedbackModal');
+    const feedbackModal = feedbackModalEl ? bootstrap.Modal.getOrCreateInstance(feedbackModalEl) : null;
+    let activeFeedbackSessionId = null;
+
+    document.querySelectorAll('.js-qr-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const roomLink = btn.dataset.roomLink;
+        qrLinkInput.value = roomLink;
+        qrImage.src = `https://quickchart.io/qr?text=${encodeURIComponent(roomLink)}&size=280`;
+        qrModal.show();
+      });
+    });
+
+    document.querySelectorAll('.js-participants-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        participantsContent.textContent = "{{ tr('Загрузка...', 'Loading...') }}";
+        participantsModal.show();
+        try {
+          const response = await fetch(btn.dataset.url);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "{{ tr('Ошибка', 'Error') }}");
+          if (!data.participants.length) {
+            participantsContent.textContent = "{{ tr('Сейчас в комнате никого нет.', 'No one is in the room right now.') }}";
+            return;
+          }
+          participantsContent.innerHTML = `
+            <div class="mb-2">{{ tr('Подключено', 'Connected') }}: <strong>${data.count}/2</strong></div>
+            <ul class="mb-0">${data.participants.map((p) => `<li>${p}</li>`).join('')}</ul>
+          `;
+        } catch (error) {
+          participantsContent.textContent = "{{ tr('Не удалось загрузить список участников.', 'Failed to load participants list.') }}";
+        }
+      });
+    });
+
+    document.querySelectorAll('.js-delete-session-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (deleteSessionForm) deleteSessionForm.action = btn.dataset.deleteUrl;
+        if (deleteSessionTitle) deleteSessionTitle.textContent = btn.dataset.sessionTitle;
+      });
+    });
+
+    document.querySelectorAll('.js-feedback-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!feedbackForm) return;
+        const sessionId = btn.dataset.sessionId;
+        activeFeedbackSessionId = sessionId;
+        feedbackForm.action = `/sessions/${sessionId}/feedback`;
+        if (feedbackModalTitle) feedbackModalTitle.textContent = `${"{{ tr('Оценка', 'Rating') }}"}: ${btn.dataset.sessionTitle}`;
+        feedbackForm.querySelector('[name="fluency_score"]').value = btn.dataset.fluency || '';
+        feedbackForm.querySelector('[name="clarity_score"]').value = btn.dataset.clarity || '';
+        feedbackForm.querySelector('[name="grammar_score"]').value = btn.dataset.grammar || '';
+        feedbackForm.querySelector('[name="comment"]').value = btn.dataset.comment || '';
+        feedbackForm.querySelectorAll('[name="tag_ids"]').forEach((checkbox) => {
+          checkbox.checked = false;
+        });
+        const selectedTags = (btn.dataset.tags || '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0);
+        selectedTags.forEach((tagId) => {
+          const checkbox = feedbackForm.querySelector(`#feedback-tag-${tagId}`);
+          if (checkbox) checkbox.checked = true;
+        });
+      });
+    });
+
+    if (feedbackForm) {
+      feedbackForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formData = new FormData(feedbackForm);
+        try {
+          const response = await fetch(feedbackForm.action, {
+            method: 'POST',
+            body: formData,
+          });
+          if (!response.ok) {
+            throw new Error('feedback_save_failed');
+          }
+          const sessionTitle = (feedbackModalTitle?.textContent || '').replace(/^.*:\s*/, '');
+          document.querySelectorAll('.js-feedback-btn').forEach((btn) => {
+            if (btn.dataset.sessionTitle !== sessionTitle) return;
+            if (!btn.classList.contains('btn-outline-warning')) return;
+            btn.dataset.fluency = String(formData.get('fluency_score') || '');
+            btn.dataset.clarity = String(formData.get('clarity_score') || '');
+            btn.dataset.grammar = String(formData.get('grammar_score') || '');
+            btn.dataset.comment = String(formData.get('comment') || '');
+            const selected = formData.getAll('tag_ids').map((v) => String(v));
+            btn.dataset.tags = selected.join(',');
+          });
+
+          if (activeFeedbackSessionId) {
+            const summaryItem = document.querySelector(`.feedback-summary-item[data-feedback-session-id="${activeFeedbackSessionId}"]`);
+            if (summaryItem) {
+              const fluency = Number(formData.get('fluency_score') || 0);
+              const clarity = Number(formData.get('clarity_score') || 0);
+              const grammar = Number(formData.get('grammar_score') || 0);
+              const avg = ((fluency + clarity + grammar) / 3).toFixed(1);
+              const avgEl = summaryItem.querySelector('.js-feedback-avg');
+              if (avgEl) avgEl.textContent = `{{ tr('Ср. балл', 'Avg score') }} ${avg}`;
+              const scoresEl = summaryItem.querySelector('.js-feedback-scores');
+              if (scoresEl) {
+                scoresEl.textContent = `{{ tr('Беглость', 'Fluency') }}: ${fluency} · {{ tr('Ясность', 'Clarity') }}: ${clarity} · {{ tr('Грамматика', 'Grammar') }}: ${grammar}`;
+              }
+              const tagsEl = summaryItem.querySelector('.js-feedback-tags');
+              if (tagsEl) {
+                const selectedBadges = [];
+                feedbackForm.querySelectorAll('[name="tag_ids"]:checked').forEach((checkbox) => {
+                  const chip = checkbox.closest('.session-tag-chip');
+                  const label = chip ? chip.querySelector('label') : null;
+                  if (!label) return;
+                  const badgeClass = chip.classList.contains('session-tag-chip-self') ? 'feedback-tag-badge-self' : 'feedback-tag-badge-peer';
+                  selectedBadges.push(`<span class="feedback-tag-badge ${badgeClass}">${label.textContent}</span>`);
+                });
+                tagsEl.innerHTML = selectedBadges.join('');
+              }
+            }
+          }
+          if (feedbackModal) feedbackModal.hide();
+        } catch (_) {
+          window.alert("{{ tr('Не удалось сохранить оценку.', 'Failed to save rating.') }}");
+        }
+      });
+    }
+
+    const inviteeTypeSelect = document.getElementById('session-invitee-type');
+    const guestEmailBlock = document.getElementById('session-guest-email-block');
+    const registeredUserBlock = document.getElementById('session-registered-user-block');
+    const guestEmailInput = document.getElementById('session-guest-email');
+    const registeredUserSelect = document.getElementById('session-guest-user-id');
+    const syncInviteeMode = () => {
+      const registeredMode = inviteeTypeSelect && inviteeTypeSelect.value === 'registered';
+      if (guestEmailBlock) guestEmailBlock.classList.toggle('d-none', registeredMode);
+      if (registeredUserBlock) registeredUserBlock.classList.toggle('d-none', !registeredMode);
+      if (guestEmailInput) {
+        guestEmailInput.required = !registeredMode;
+        guestEmailInput.disabled = registeredMode;
+      }
+      if (registeredUserSelect) {
+        registeredUserSelect.required = registeredMode;
+        registeredUserSelect.disabled = !registeredMode;
+      }
+    };
+    if (inviteeTypeSelect) {
+      inviteeTypeSelect.addEventListener('change', syncInviteeMode);
+      syncInviteeMode();
+    }
+
+  });
+</script>
+{% endblock %}

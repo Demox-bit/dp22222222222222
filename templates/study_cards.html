@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="fw-bold mb-0">{{ tr('Все карточки', 'All cards') }}</h4>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('learning_home') }}">{{ tr('Назад к изучению', 'Back to study') }}</a>
+        </div>
+        <form class="row g-2 mb-3" method="get">
+          <div class="col-sm-12">
+            <input class="form-control" id="study-cards-live-search" type="search" name="q" value="{{ q }}" placeholder="{{ tr('Поиск по front/back', 'Search by front/back') }}">
+          </div>
+        </form>
+        {% if cards %}
+          <div class="table-responsive">
+            <table class="table table-sm align-middle" id="study-cards-table">
+              <thead>
+                <tr><th>Front</th><th>Back</th><th>{{ tr('Обновлено', 'Updated') }}</th><th>{{ tr('Статус', 'Status') }}</th><th></th></tr>
+              </thead>
+              <tbody>
+                {% for card in cards %}
+                  <tr data-card-id="{{ card.id }}" data-search="{{ (card.term ~ ' ' ~ card.translation)|lower }}">
+                    <td>{{ card.term }}</td>
+                    <td>{{ card.translation }}</td>
+                    <td>{{ card.updated_at.strftime('%d.%m.%Y %H:%M') if card.updated_at else '—' }}</td>
+                    <td>{{ {'new':tr('Новая', 'New'),'learning':tr('Обучение', 'Learning'),'relearning':tr('Повторное обучение', 'Relearning'),'review':tr('Повторение', 'Review')}.get(card.review_state or 'new', card.review_state) }}</td>
+                    <td class="text-end"><button class="btn btn-sm btn-outline-danger" type="button" data-delete-card>{{ tr('Удалить', 'Delete') }}</button></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted mb-0 d-none" id="study-cards-empty">{{ tr('По вашему запросу ничего не найдено.', 'No matches found for your query.') }}</p>
+        {% else %}
+          <p class="text-muted mb-0">{{ tr('Карточек не найдено.', 'No cards found.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const input = document.getElementById('study-cards-live-search');
+    const table = document.getElementById('study-cards-table');
+    const empty = document.getElementById('study-cards-empty');
+    if (!input || !table) return;
+    const rows = [...table.querySelectorAll('tbody tr[data-search]')];
+    const applyFilter = () => {
+      const query = (input.value || '').trim().toLowerCase();
+      let visible = 0;
+      rows.forEach((row) => {
+        const haystack = row.dataset.search || '';
+        const show = !query || haystack.includes(query);
+        row.classList.toggle('d-none', !show);
+        if (show) visible += 1;
+      });
+      if (empty) empty.classList.toggle('d-none', visible > 0);
+    };
+    input.addEventListener('input', applyFilter);
+    table.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-delete-card]');
+      if (!btn) return;
+      const row = btn.closest('tr[data-card-id]');
+      if (!row) return;
+      const cardId = row.dataset.cardId;
+      const response = await fetch(`/api/study/cards/${cardId}`, { method: 'DELETE' });
+      if (!response.ok) return;
+      row.remove();
+      applyFilter();
+    });
+    applyFilter();
+  });
+</script>
+{% endblock %}

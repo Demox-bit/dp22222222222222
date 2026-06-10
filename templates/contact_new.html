@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="card shadow-sm border-0">
+  <div class="card-body p-4">
+    <h3 class="fw-bold">{{ tr('Новый собеседник', 'New contact') }}</h3>
+    <form method="post" id="contact-form">
+      <div class="mb-3">
+        <label class="form-label">{{ tr('Добавить пользователя с сайта', 'Add website user') }}</label>
+        <select class="form-select" name="linked_user_id" id="linked-user-select">
+          <option value="">{{ tr('— выбрать —', '— select —') }}</option>
+          {% for user in users %}
+            <option
+              value="{{ user.id }}"
+              {% if selected_linked_user_id == user.id|string %}selected{% endif %}
+              data-name="{{ user.display_name or user.username }}"
+              data-gender="{{ user.gender or '' }}"
+              data-language-id="{{ user.native_language_id or '' }}"
+            >
+              {{ user.display_name or user.username }} ({{ user.email }})
+              {% if user.native_language %} — {{ language_display_name(user.native_language) }}{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <small class="text-muted">{{ tr('Если выбран пользователь, тип, пол и язык будут подставлены из его профиля.', 'If a user is selected, type, gender, and language will be filled from their profile.') }}</small>
+      </div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label">{{ tr('Имя', 'Name') }}</label>
+          <input class="form-control" name="name" id="contact-name">
+        </div>
+        <div class="col-md-3 mb-3">
+          <label class="form-label">{{ tr('Пол', 'Gender') }}</label>
+          <select class="form-select" name="gender" id="contact-gender">
+            <option value="">--</option>
+            <option value="male">{{ tr('Мужской', 'Male') }}</option>
+            <option value="female">{{ tr('Женский', 'Female') }}</option>
+          </select>
+        </div>
+        <div class="col-md-3 mb-3">
+          <label class="form-label">{{ tr('Тип', 'Type') }}</label>
+          <input class="form-control" name="contact_type" id="contact-type" value="manual" readonly>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label">{{ tr('Язык', 'Language') }}</label>
+          <select class="form-select" name="language_id" id="contact-language" data-custom-language-select>
+            <option value="">{{ tr('-- выберите --', '-- select --') }}</option>
+            {% for language in languages %}
+              <option value="{{ language.id }}">{{ language.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3" data-custom-language-block>
+          <label class="form-label">{{ tr('Свой вариант языка', 'Custom language') }}</label>
+          <input class="form-control" name="custom_language" id="contact-custom-language" placeholder="{{ tr('Например, Татарский', 'For example, Tatar') }}">
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">{{ tr('Интересы', 'Interests') }}</label>
+        <input class="form-control" name="interests" placeholder="{{ tr('Охота, путешествия...', 'Hunting, travel...') }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">{{ tr('Привычки речи', 'Speech habits') }}</label>
+        <input class="form-control" name="speech_habits" placeholder="{{ tr('Добавляет you know', 'Adds you know') }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">{{ tr('Заметки', 'Notes') }}</label>
+        <textarea class="form-control" name="notes" rows="3"></textarea>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">{{ tr('Дополнительные поля', 'Additional fields') }}</label>
+        <div id="custom-fields"></div>
+        <button type="button" class="btn btn-outline-secondary" id="add-field">{{ tr('Добавить поле', 'Add field') }}</button>
+      </div>
+
+      <button class="btn btn-primary">{{ tr('Сохранить', 'Save') }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

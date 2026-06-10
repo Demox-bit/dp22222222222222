@@ -1,0 +1,865 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div>
+            <h4 class="fw-bold mb-0">Комната #{{ session_item.id }}</h4>
+            <div class="text-muted small">Код доступа: {{ session_item.access_code }}</div>
+          </div>
+          <span
+            class="pill-badge {{ 'session-status-active' if session_item.status == 'active' else 'session-status-inactive' }}"
+            id="room-status-badge"
+          >
+            {% if session_item.status == 'active' %}
+              <i class="fa-solid fa-circle-check status-icon"></i><span id="room-status-text">Комната активна</span>
+            {% else %}
+              <i class="fa-solid fa-circle status-icon"></i><span id="room-status-text">Комната не активна</span>
+            {% endif %}
+          </span>
+        </div>
+        {% if is_host %}
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button
+              class="btn btn-outline-warning btn-sm"
+              type="button"
+              data-bs-toggle="modal"
+              data-bs-target="#sessionFeedbackModal"
+            >
+              {{ 'Изменить оценку сессии' if existing_feedback else 'Оценить сессию' }}
+            </button>
+            <button
+              class="btn btn-outline-danger btn-sm"
+              type="button"
+              data-bs-toggle="modal"
+              data-bs-target="#deleteSessionModal"
+            >
+              Удалить сессию
+            </button>
+          </div>
+        {% endif %}
+
+        <div class="session-settings-preview mb-3">
+          <div><strong>Вы в комнате как:</strong> {{ participant_name }} ({{ participant_email }})</div>
+          <div class="text-muted small">{{ 'Создатель сессии' if is_host else 'Приглашенный участник' }}</div>
+          <div class="text-muted small mt-1"><strong>Собеседник:</strong> {{ guest_email if is_host else 'Создатель комнаты' }}</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Ссылка для подключения</label>
+          <input class="form-control" value="{{ room_link }}" readonly>
+        </div>
+
+        <div class="session-settings-preview">
+          <h6 class="fw-semibold mb-2">Аудио-звонок</h6>
+          <div class="d-flex gap-2 flex-wrap mb-2">
+            <button class="btn btn-primary btn-sm" id="start-call-btn" type="button">Начать звонок</button>
+            <button class="btn btn-outline-danger btn-sm" id="hangup-call-btn" type="button">Завершить звонок</button>
+            <span class="room-call-status d-none" id="room-call-status">
+              <span class="recording-dot"></span> Звонок идет
+            </span>
+          </div>
+          <div class="room-audio-controls d-none" id="room-audio-controls" aria-live="polite">
+            <div class="room-audio-status-pill">
+              <span class="room-audio-indicator"></span>
+              <span class="room-audio-state" id="remote-audio-state">Ожидание аудио</span>
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" id="toggle-mic-btn" type="button" title="Включить или выключить свой микрофон">
+              <i class="fa-solid fa-microphone"></i> Микрофон включен
+            </button>
+            <label class="room-volume-control small" title="Громкость собеседника">
+              <i class="fa-solid fa-volume-high"></i>
+              <span>Громкость</span>
+              <input id="remote-volume" type="range" min="0" max="100" value="100" aria-label="Громкость собеседника">
+            </label>
+          </div>
+          <audio id="remote-audio" class="d-none" autoplay playsinline></audio>
+          <audio id="local-audio" class="d-none" autoplay muted playsinline></audio>
+          <div class="form-text">При старте звонка браузер запросит доступ к микрофону.</div>
+          <div id="room-call-notice" class="small mt-2"></div>
+          {% if external_debug %}
+            <div class="form-text text-warning">DEBUG: WebRTC</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body d-flex flex-column">
+        <h5 class="fw-bold">Чат комнаты</h5>
+        <div id="room-chat-list" class="room-chat-list mb-3"></div>
+        <div class="input-group mt-auto">
+          <input class="form-control" id="room-chat-input" placeholder="Введите сообщение...">
+          <button class="btn btn-primary" id="room-chat-send" type="button">Отправить</button>
+        </div>
+        <div id="room-chat-notice" class="small text-muted mt-2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if is_host %}
+<div class="modal fade" id="deleteSessionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('sessions_delete', session_id=session_item.id) }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Подтвердите удаление</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+        </div>
+        <div class="modal-body">
+          <div class="session-danger-note">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i>
+            Это действие удалит сессию, историю чата комнаты и связанные данные.
+          </div>
+          <p class="mb-0 mt-3">Вы действительно хотите удалить <strong>Сессию #{{ session_item.id }}</strong>?</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn btn-danger">Удалить сессию</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="sessionFeedbackModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('sessions_feedback_save', session_id=session_item.id) }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Оценка сессии #{{ session_item.id }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
+              <label class="form-label">Беглость (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="fluency_score" required value="{{ existing_feedback.fluency_score if existing_feedback else '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Ясность (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="clarity_score" required value="{{ existing_feedback.clarity_score if existing_feedback else '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Грамматика (1-10)</label>
+              <input class="form-control" type="number" min="1" max="10" name="grammar_score" required value="{{ existing_feedback.grammar_score if existing_feedback else '' }}">
+            </div>
+          </div>
+          <label class="form-label">Комментарий</label>
+          <textarea class="form-control mb-3" rows="3" name="comment" placeholder="Короткий отзыв о качестве общения">{{ existing_feedback.comment if existing_feedback and existing_feedback.comment else '' }}</textarea>
+          <label class="form-label">Теги про собеседника</label>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for tag in feedback_tags if tag.target_type == 'peer' %}
+              <div class="session-tag-chip session-tag-chip-peer">
+                <input class="form-check-input m-0" type="checkbox" id="room-feedback-tag-{{ tag.id }}" name="tag_ids" value="{{ tag.id }}" {% if tag.id in existing_feedback_tag_ids %}checked{% endif %}>
+                <label class="session-tag-label" for="room-feedback-tag-{{ tag.id }}">{{ tag_name(tag) }}</label>
+              </div>
+            {% endfor %}
+          </div>
+          <label class="form-label">Теги про себя</label>
+          <div class="d-flex flex-wrap gap-2">
+            {% for tag in feedback_tags if tag.target_type == 'self' %}
+              <div class="session-tag-chip session-tag-chip-self">
+                <input class="form-check-input m-0" type="checkbox" id="room-feedback-tag-{{ tag.id }}" name="tag_ids" value="{{ tag.id }}" {% if tag.id in existing_feedback_tag_ids %}checked{% endif %}>
+                <label class="session-tag-label" for="room-feedback-tag-{{ tag.id }}">{{ tag_name(tag) }}</label>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn btn-primary">Сохранить оценку</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="translateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Перевод сообщения</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+      </div>
+      <div class="modal-body">
+        <input class="form-control mb-2" id="translate-search" placeholder="Поиск языка">
+        <select class="form-select" id="translate-language-select" size="8"></select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+        <button type="button" class="btn btn-primary" id="translate-apply-btn">Перевести</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    var heartbeatUrl = "{{ url_for('sessions_room_heartbeat', access_code=session_item.access_code) }}";
+    var chatUrl = "{{ url_for('sessions_room_chat', access_code=session_item.access_code) }}";
+    var signalUrl = "{{ url_for('sessions_room_signal', access_code=session_item.access_code) }}";
+    var webrtcLogUrl = "{{ url_for('sessions_room_webrtc_log', access_code=session_item.access_code) }}";
+    var callStateUrl = "{{ url_for('sessions_room_call_state', access_code=session_item.access_code) }}";
+    var participantRole = "{{ participant_role }}";
+    var participantEmail = "{{ participant_email }}";
+    var guestEmail = "{{ guest_email }}";
+    var accessCode = "{{ session_item.access_code }}";
+    var canSaveToSession = {{ 'true' if current_user.is_authenticated else 'false' }};
+    var peerLabel = participantRole === 'host' ? guestEmail : 'Создатель комнаты';
+    var signalCursor = 0;
+    var chatCursor = '';
+
+    var chatList = document.getElementById('room-chat-list');
+    var chatInput = document.getElementById('room-chat-input');
+    var chatSend = document.getElementById('room-chat-send');
+    var chatNotice = document.getElementById('room-chat-notice');
+    var remoteAudio = document.getElementById('remote-audio');
+    var localAudio = document.getElementById('local-audio');
+    var startCallBtn = document.getElementById('start-call-btn');
+    var hangupCallBtn = document.getElementById('hangup-call-btn');
+    var callStatus = document.getElementById('room-call-status');
+    var callNotice = document.getElementById('room-call-notice');
+    var audioControls = document.getElementById('room-audio-controls');
+    var toggleMicBtn = document.getElementById('toggle-mic-btn');
+    var remoteVolume = document.getElementById('remote-volume');
+    var remoteAudioState = document.getElementById('remote-audio-state');
+    var roomStatusBadge = document.getElementById('room-status-badge');
+    var roomStatusText = document.getElementById('room-status-text');
+    var translateModalEl = document.getElementById('translateModal');
+    var translateModal = translateModalEl ? new bootstrap.Modal(translateModalEl) : null;
+    var translateSearch = document.getElementById('translate-search');
+    var translateLanguageSelect = document.getElementById('translate-language-select');
+    var translateApplyBtn = document.getElementById('translate-apply-btn');
+    var selectedMessageForTranslate = null;
+    var availableLanguages = [];
+    var messageViewMode = {};
+
+    var pc = null;
+    var localStream = null;
+    var pendingOffer = null;
+    var pendingRemoteCandidates = [];
+    var activeCallId = null;
+    var makingOffer = false;
+    var ignoreOffer = false;
+    var politePeer = participantRole !== 'host';
+
+    var newCallId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    var reportWebrtcError = async (message) => {
+      try {
+        await fetch(webrtcLogUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message }),
+        });
+      } catch (_) {}
+      {% if external_debug %}
+      console.error('[WebRTC]', message);
+      {% endif %}
+    };
+
+    var showNotice = (text, tone = 'muted', link = '') => {
+      if (!chatNotice) return;
+      chatNotice.className = `small mt-2 text-${tone}`;
+      chatNotice.innerHTML = link
+        ? `${text} <a href="${link}" class="ms-2 text-decoration-underline">Перейти</a>`
+        : text;
+      setTimeout(() => {
+        chatNotice.innerHTML = '';
+      }, 2500);
+    };
+
+    var showCallNotice = (text, tone = 'warning') => {
+      if (!callNotice) return;
+      callNotice.className = `small mt-2 text-${tone}`;
+      callNotice.textContent = text;
+      setTimeout(() => {
+        if (callNotice.textContent === text) callNotice.textContent = '';
+      }, 10000);
+    };
+
+    var updateRoomStatusUi = (status) => {
+      if (!roomStatusBadge || !roomStatusText) return;
+      roomStatusBadge.classList.remove('session-status-active', 'session-status-inactive');
+      if (status === 'active') {
+        roomStatusBadge.classList.add('session-status-active');
+        var statusIcon = roomStatusBadge.querySelector('.status-icon');
+        if (statusIcon) statusIcon.classList.remove('fa-circle');
+        if (statusIcon) statusIcon.classList.add('fa-circle-check');
+        roomStatusText.textContent = 'Комната активна';
+      } else {
+        roomStatusBadge.classList.add('session-status-inactive');
+        var statusIcon = roomStatusBadge.querySelector('.status-icon');
+        if (statusIcon) statusIcon.classList.remove('fa-circle-check');
+        if (statusIcon) statusIcon.classList.add('fa-circle');
+        roomStatusText.textContent = 'Комната не активна';
+      }
+    };
+
+    var setCallUi = (active) => {
+      if (!callStatus) return;
+      if (active) {
+        callStatus.classList.remove('d-none');
+      } else {
+        callStatus.classList.add('d-none');
+      }
+    };
+
+    var updateCallState = async (callActive) => {
+      try {
+        var response = await fetch(callStateUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ call_active: callActive }),
+        });
+        var data = await response.json();
+        if (response.ok) {
+          if (data.status) updateRoomStatusUi(data.status);
+          if (typeof data.call_active !== 'undefined') setCallUi(Boolean(data.call_active));
+        }
+      } catch (_) {}
+    };
+
+    var refreshCallState = async () => {
+      try {
+        var response = await fetch(callStateUrl);
+        var data = await response.json();
+        if (response.ok) {
+          if (data.status) updateRoomStatusUi(data.status);
+          setCallUi(Boolean(data.call_active));
+        }
+      } catch (_) {}
+    };
+
+    var sendSignal = async (type, data = {}) => {
+      await fetch(signalUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, data, call_id: activeCallId }),
+      });
+    };
+
+    var resetPeerState = () => {
+      pendingOffer = null;
+      pendingRemoteCandidates = [];
+      makingOffer = false;
+      ignoreOffer = false;
+      if (pc) {
+        pc.onicecandidate = null;
+        pc.oniceconnectionstatechange = null;
+        pc.onconnectionstatechange = null;
+        pc.ontrack = null;
+        pc.close();
+        pc = null;
+      }
+      if (remoteAudio) {
+        remoteAudio.srcObject = null;
+        remoteAudio.classList.add('d-none');
+      }
+      if (audioControls) audioControls.classList.add('d-none');
+      if (remoteAudioState) remoteAudioState.textContent = 'Ожидание аудио';
+      if (toggleMicBtn) {
+        toggleMicBtn.classList.remove('btn-warning');
+        toggleMicBtn.classList.add('btn-outline-secondary');
+        toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone"></i> Микрофон включен';
+      }
+    };
+
+    var flushRemoteCandidates = async () => {
+      if (!pc || !pc.remoteDescription) return;
+      var candidates = pendingRemoteCandidates;
+      pendingRemoteCandidates = [];
+      for (var candidate of candidates) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (error) {
+          if (!ignoreOffer) reportWebrtcError(`add_queued_candidate_failed: ${error && error.message ? error.message : 'unknown'}`);
+        }
+      }
+    };
+
+    var addRemoteCandidate = async (candidate) => {
+      if (!candidate) return;
+      if (!pc || !pc.remoteDescription) {
+        pendingRemoteCandidates.push(candidate);
+        return;
+      }
+      await pc.addIceCandidate(new RTCIceCandidate(candidate));
+    };
+
+    var ensurePeerConnection = () => {
+      if (pc) return pc;
+      pc = new RTCPeerConnection({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' },
+        ],
+      });
+      pc.onicecandidate = async (event) => {
+        if (!event.candidate) return;
+        try {
+          await sendSignal('candidate', event.candidate);
+        } catch (error) {
+          reportWebrtcError(`send_candidate_failed: ${error && error.message ? error.message : 'unknown'}`);
+        }
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (!pc) return;
+        if (['failed', 'disconnected'].includes(pc.iceConnectionState)) {
+          showCallNotice('Соединение звука не установилось. Если устройства в разных сетях или за строгим NAT, нужен HTTPS/TURN-сервер.', 'warning');
+        }
+        reportWebrtcError(`ice_state: ${pc.iceConnectionState}`);
+      };
+      pc.onconnectionstatechange = () => {
+        if (!pc) return;
+        if (pc.connectionState === 'connected') {
+          showCallNotice('Аудиосоединение установлено.', 'success');
+        } else if (['failed', 'disconnected'].includes(pc.connectionState)) {
+          showCallNotice('Аудиосоединение прервано. Попробуйте завершить звонок и начать снова.', 'warning');
+        }
+        reportWebrtcError(`connection_state: ${pc.connectionState}`);
+      };
+      pc.ontrack = (event) => {
+        if (!remoteAudio || !event.streams || !event.streams[0]) return;
+        remoteAudio.srcObject = event.streams[0];
+        remoteAudio.classList.add('d-none');
+        if (audioControls) audioControls.classList.remove('d-none');
+        if (remoteAudioState) remoteAudioState.textContent = 'Аудио собеседника подключено';
+        var playPromise = remoteAudio.play();
+        if (playPromise && playPromise.catch) {
+          playPromise.catch(() => showCallNotice('Звук получен, но браузер заблокировал автопроигрывание. Нажмите Play в аудио-плеере.', 'info'));
+        }
+      };
+      return pc;
+    };
+
+    var ensureLocalStream = async () => {
+      if (localStream) return localStream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('media_devices_unavailable');
+      }
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+      if (localAudio) localAudio.srcObject = localStream;
+      if (audioControls) audioControls.classList.remove('d-none');
+      var peer = ensurePeerConnection();
+      localStream.getTracks().forEach((track) => {
+        var alreadyAdded = peer.getSenders().some((sender) => sender.track === track);
+        if (!alreadyAdded) peer.addTrack(track, localStream);
+      });
+      return localStream;
+    };
+
+    var sendOffer = async () => {
+      var peer = ensurePeerConnection();
+      if (!activeCallId) activeCallId = newCallId();
+      try {
+        makingOffer = true;
+        await peer.setLocalDescription(await peer.createOffer());
+        await sendSignal('offer', peer.localDescription);
+      } finally {
+        makingOffer = false;
+      }
+    };
+
+    var answerOffer = async (offerData) => {
+      var peer = ensurePeerConnection();
+      await peer.setRemoteDescription(new RTCSessionDescription(offerData));
+      await ensureLocalStream();
+      await flushRemoteCandidates();
+      await peer.setLocalDescription(await peer.createAnswer());
+      await sendSignal('answer', peer.localDescription);
+      pendingOffer = null;
+      setCallUi(true);
+      await updateCallState(true);
+    };
+
+    var startCall = async () => {
+      try {
+        await ensureLocalStream();
+        if (!activeCallId) activeCallId = newCallId();
+        if (pendingOffer) {
+          await answerOffer(pendingOffer);
+        } else if (participantRole === 'host' && (!pc || pc.signalingState === 'stable')) {
+          await sendOffer();
+        } else if (participantRole !== 'host') {
+          await sendSignal('ready', { wants_audio: true });
+          showCallNotice('Микрофон подключен. Ждем, пока создатель комнаты начнет передачу звука.', 'info');
+        }
+        setCallUi(true);
+        await updateCallState(true);
+      } catch (error) {
+        var errorMessage = String(error && error.message ? error.message : '').toLowerCase();
+        var blockedByBrowser = errorMessage.includes('not allowed by the user agent')
+          || errorMessage.includes('permission')
+          || errorMessage.includes('denied');
+        if (error && (error.name === 'NotAllowedError' || blockedByBrowser)) {
+          showCallNotice('Вы запретили доступ к микрофону. Разрешите микрофон в браузере и попробуйте снова.', 'warning');
+          showNotice('Доступ к микрофону не выдан. Разрешите микрофон в браузере и попробуйте снова.', 'warning');
+        } else if (error && error.name === 'NotFoundError') {
+          showCallNotice('Микрофон не найден. Подключите устройство и повторите попытку.', 'warning');
+          showNotice('Микрофон не найден. Подключите устройство и повторите попытку.', 'warning');
+        } else if (errorMessage.includes('media_devices_unavailable')) {
+          showCallNotice('Браузер не дал доступ к микрофону. На телефоне откройте комнату по HTTPS или разрешите микрофон в настройках браузера.', 'warning');
+          showNotice('Браузер не дал доступ к микрофону. Для мобильного Firefox обычно нужен HTTPS.', 'warning');
+        } else {
+          showCallNotice('Не удалось запустить звонок. Проверьте доступ к микрофону и попробуйте начать заново на обоих устройствах.', 'danger');
+          showNotice('Не удалось запустить звонок. Проверьте доступ к микрофону.', 'danger');
+        }
+        reportWebrtcError(`start_call_failed: ${error && error.message ? error.message : 'unknown'}`);
+      }
+    };
+
+    var handleHangup = async (notifyPeer = true) => {
+      if (notifyPeer) {
+        try {
+          await sendSignal('hangup', {});
+        } catch (_) {}
+      }
+      resetPeerState();
+      activeCallId = null;
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+        localStream = null;
+      }
+      if (localAudio) localAudio.srcObject = null;
+      setCallUi(false);
+      updateCallState(false);
+    };
+
+    var handleOffer = async (event) => {
+      var peer = ensurePeerConnection();
+      var offerCollision = makingOffer || peer.signalingState !== 'stable';
+      ignoreOffer = !politePeer && offerCollision;
+      if (ignoreOffer) {
+        reportWebrtcError('offer_ignored_due_to_collision');
+        return;
+      }
+      if (offerCollision) {
+        await peer.setLocalDescription({ type: 'rollback' });
+      }
+      activeCallId = event.call_id || activeCallId || newCallId();
+      if (localStream) {
+        await answerOffer(event.data);
+      } else {
+        pendingOffer = event.data;
+        setCallUi(true);
+        showCallNotice('Входящий звонок. Нажмите «Начать звонок», чтобы подключить микрофон и ответить.', 'info');
+        await updateCallState(true);
+      }
+    };
+
+    var pollSignals = async () => {
+      try {
+        var response = await fetch(`${signalUrl}?after=${signalCursor}`);
+        var data = await response.json();
+        signalCursor = data.cursor || signalCursor;
+        for (var event of data.events || []) {
+          if (event.type === 'offer') {
+            await handleOffer(event);
+          } else if (event.type === 'ready') {
+            if (participantRole === 'host') {
+              activeCallId = event.call_id || activeCallId || newCallId();
+              if (localStream && (!pc || pc.signalingState === 'stable')) {
+                await sendOffer();
+              } else {
+                showCallNotice('Собеседник готов к звонку. Нажмите «Начать звонок», чтобы подключить микрофон и отправить звук.', 'info');
+                setCallUi(true);
+                await updateCallState(true);
+              }
+            }
+          } else if (event.type === 'answer') {
+            if (event.call_id && activeCallId && event.call_id !== activeCallId) continue;
+            var peer = ensurePeerConnection();
+            if (peer.signalingState !== 'stable') {
+              await peer.setRemoteDescription(new RTCSessionDescription(event.data));
+              await flushRemoteCandidates();
+            }
+            setCallUi(true);
+          } else if (event.type === 'candidate' && event.data) {
+            if (event.call_id && activeCallId && event.call_id !== activeCallId) continue;
+            try {
+              await addRemoteCandidate(event.data);
+            } catch (error) {
+              if (!ignoreOffer) reportWebrtcError(`add_candidate_failed: ${error && error.message ? error.message : 'unknown'}`);
+            }
+          } else if (event.type === 'hangup') {
+            if (!event.call_id || !activeCallId || event.call_id === activeCallId) handleHangup(false);
+          }
+        }
+      } catch (error) {
+        reportWebrtcError(`poll_signal_failed: ${error && error.message ? error.message : 'unknown'}`);
+      }
+    };
+
+    var runChatAction = async (messageId, action, payload = {}) => {
+      var response = await fetch(`/sessions/room/${accessCode}/chat/${messageId}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        var data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'action_failed');
+      }
+      return response.json().catch(() => ({}));
+    };
+
+    var loadLanguages = async () => {
+      if (availableLanguages.length) return;
+      var response = await fetch(`/sessions/room/${accessCode}/chat/languages`);
+      var data = await response.json();
+      availableLanguages = data.languages || [];
+    };
+
+    var renderLanguageOptions = () => {
+      if (!translateLanguageSelect) return;
+      var filter = (translateSearch ? translateSearch.value : '').trim().toLowerCase();
+      var filtered = availableLanguages.filter((item) =>
+        item.name.toLowerCase().includes(filter) || item.code.toLowerCase().includes(filter)
+      );
+      translateLanguageSelect.innerHTML = filtered
+        .map((item) => `<option value="${item.code}">${item.name} (${item.code})</option>`)
+        .join('');
+    };
+
+    var escapeHtml = (value) => String(value || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+
+    var reactionOptions = ['👍', '❤️', '😂', '😮', '👏', '🔥'];
+
+    var renderChat = (messages, force = false) => {
+      var nextCursor = JSON.stringify(messages || []);
+      if (!force && chatCursor === nextCursor) return;
+      chatCursor = nextCursor;
+      if (!messages || !messages.length) {
+        chatList.innerHTML = '<div class="text-muted small">Пока сообщений нет.</div>';
+        return;
+      }
+      chatList.innerHTML = messages.map((msg) => {
+        var isMine = msg.sender_email === participantEmail;
+        var author = isMine ? 'Я' : peerLabel;
+        var saveAction = canSaveToSession
+          ? `<button class="dropdown-item text-success js-chat-action" data-id="${msg.id}" data-action="save">Сохранить в сессию</button>
+             <button class="dropdown-item text-success js-chat-action" data-id="${msg.id}" data-action="save-bilingual">Сохранить (оригинал + перевод)</button>`
+          : '';
+        var translateDefaultAction = canSaveToSession
+          ? `<button class="dropdown-item js-chat-action" data-id="${msg.id}" data-action="translate-default">Перевод сообщения ({{ default_translate_name }})</button>`
+          : '';
+        var translateCustomAction = canSaveToSession
+          ? `<button class="dropdown-item js-chat-action" data-id="${msg.id}" data-action="translate-custom">Перевод сообщения (выбрать язык)</button>`
+          : '';
+        var menuItems = isMine
+          ? `<button class="dropdown-item js-chat-action" data-id="${msg.id}" data-action="edit">Редактировать</button>
+             <button class="dropdown-item text-danger js-chat-action" data-id="${msg.id}" data-action="delete">Удалить</button>
+             ${translateDefaultAction}
+             ${translateCustomAction}
+             ${saveAction}`
+          : `${translateDefaultAction}${translateCustomAction}${saveAction}`;
+        var menuHtml = menuItems.trim()
+          ? `<div class="dropdown">
+              <button class="btn btn-sm btn-outline-success py-0 px-2" data-bs-toggle="dropdown" type="button" aria-label="Действия с сообщением">+</button>
+              <ul class="dropdown-menu dropdown-menu-end">${menuItems}</ul>
+            </div>`
+          : '';
+        var reactionMenu = `<div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary py-0 px-2" data-bs-toggle="dropdown" type="button" aria-label="Реакции">🙂</button>
+            <ul class="dropdown-menu dropdown-menu-end room-reaction-menu">
+              ${reactionOptions.map((emoji) => `<li><button class="dropdown-item js-react" data-id="${msg.id}" data-emoji="${emoji}" type="button">${emoji}</button></li>`).join('')}
+            </ul>
+          </div>`;
+        var reactions = (msg.reaction_summary || [])
+          .map((reaction) => `<button class="room-reaction-chip ${reaction.mine ? 'mine' : ''} js-react" data-id="${msg.id}" data-emoji="${reaction.emoji}" type="button">${reaction.emoji} <span>${reaction.count}</span></button>`)
+          .join('');
+        var visibleText = (messageViewMode[msg.id] === 'translation' && (msg.user_translation && msg.user_translation.translated_text))
+          ? msg.user_translation.translated_text
+          : msg.text;
+        return `<div class="room-chat-item ${isMine ? 'mine' : ''}">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="small fw-semibold mb-1">${escapeHtml(author)}</div>
+            <div class="room-chat-tools">${reactionMenu}${menuHtml}</div>
+          </div>
+          <div>${escapeHtml(visibleText)}</div>
+          ${(msg.user_translation && msg.user_translation.translated_text) ? `<div class="small mt-1 translation-toggle">
+            <button class="btn btn-link btn-sm p-0 js-toggle-text" data-id="${msg.id}" data-mode="original">Показать оригинал</button>
+            <span class="toggle-separator">/</span>
+            <button class="btn btn-link btn-sm p-0 js-toggle-text" data-id="${msg.id}" data-mode="translation">Показать перевод</button>
+          </div>` : ''}
+          ${reactions ? `<div class="room-reactions mt-2">${reactions}</div>` : ''}
+          ${msg.edited ? '<div class="small text-muted mt-1">сообщение изменено</div>' : ''}
+          ${msg.saved_to_session ? `<div class="small text-success mt-1"><i class="fa-solid fa-check"></i> сохранено в сессию ${escapeHtml(msg.saved_to_session)}</div>` : ''}
+        </div>`;
+      }).join('');
+      chatList.scrollTop = chatList.scrollHeight;
+
+      chatList.querySelectorAll('.js-chat-action').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          var id = btn.dataset.id;
+          var action = btn.dataset.action;
+          try {
+            if (action === 'edit') {
+              var currentText = (messages.find((m) => String(m.id) === String(id)) || {}).text || '';
+              var newText = window.prompt('Введите новый текст сообщения:', currentText);
+              if (!newText || !newText.trim()) return;
+              await runChatAction(id, 'edit', { text: newText.trim() });
+            } else if (action === 'delete') {
+              if (!window.confirm('Удалить сообщение?')) return;
+              await runChatAction(id, 'delete');
+            } else if (action === 'save') {
+              await runChatAction(id, 'save');
+              showNotice('Сообщение сохранено в сессию.', 'success', '/sessions');
+            } else if (action === 'save-bilingual') {
+              await runChatAction(id, 'save', { mode: 'bilingual' });
+              showNotice('Сообщение сохранено (оригинал + перевод).', 'success', '/sessions');
+            } else if (action === 'translate-default') {
+              await runChatAction(id, 'translate', { mode: 'default' });
+              messageViewMode[id] = 'translation';
+              showNotice('Перевод выполнен.', 'success');
+            } else if (action === 'translate-custom') {
+              selectedMessageForTranslate = id;
+              await loadLanguages();
+              renderLanguageOptions();
+              if (translateSearch) {
+                translateSearch.value = '';
+                translateSearch.focus();
+              }
+              if (translateModal) translateModal.show();
+            }
+            await pollChat();
+          } catch (_) {
+            alert('Не удалось выполнить действие с сообщением.');
+          }
+        });
+      });
+
+      chatList.querySelectorAll('.js-toggle-text').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          var id = btn.dataset.id;
+          var mode = btn.dataset.mode;
+          messageViewMode[id] = mode;
+          renderChat(messages, true);
+        });
+      });
+
+      chatList.querySelectorAll('.js-react').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await runChatAction(btn.dataset.id, 'react', { emoji: btn.dataset.emoji });
+            await pollChat();
+          } catch (_) {
+            showNotice('Не удалось сохранить реакцию.', 'danger');
+          }
+        });
+      });
+    };
+
+    var pollChat = async () => {
+      try {
+        var response = await fetch(chatUrl);
+        var data = await response.json();
+        renderChat(data.messages || []);
+      } catch (_) {}
+    };
+
+    var sendChat = async () => {
+      var text = (chatInput.value || '').trim();
+      if (!text) return;
+      chatInput.value = '';
+      await fetch(chatUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      await pollChat();
+    };
+
+    var ping = async () => {
+      try {
+        var response = await fetch(heartbeatUrl, { method: 'POST' });
+        var data = await response.json().catch(() => ({}));
+        if (response.ok) {
+          if (data.status) updateRoomStatusUi(data.status);
+          if (typeof data.call_active !== 'undefined') setCallUi(Boolean(data.call_active));
+        }
+      } catch (_) {}
+    };
+
+    if (chatSend) chatSend.addEventListener('click', sendChat);
+    if (chatInput) {
+      chatInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') sendChat();
+      });
+    }
+    if (startCallBtn) startCallBtn.addEventListener('click', startCall);
+    if (hangupCallBtn) hangupCallBtn.addEventListener('click', handleHangup);
+    if (toggleMicBtn) {
+      toggleMicBtn.addEventListener('click', () => {
+        if (!localStream) return;
+        var shouldEnable = !localStream.getAudioTracks().some((track) => track.enabled);
+        localStream.getAudioTracks().forEach((track) => { track.enabled = shouldEnable; });
+        toggleMicBtn.classList.toggle('btn-warning', !shouldEnable);
+        toggleMicBtn.classList.toggle('btn-outline-secondary', shouldEnable);
+        toggleMicBtn.innerHTML = shouldEnable
+          ? '<i class="fa-solid fa-microphone"></i> Микрофон включен'
+          : '<i class="fa-solid fa-microphone-slash"></i> Микрофон выключен';
+      });
+    }
+    if (remoteVolume && remoteAudio) {
+      remoteVolume.addEventListener('input', () => {
+        remoteAudio.volume = Math.max(0, Math.min(1, Number(remoteVolume.value || 0) / 100));
+      });
+    }
+    if (translateSearch) {
+      translateSearch.addEventListener('input', renderLanguageOptions);
+    }
+    if (translateApplyBtn) {
+      translateApplyBtn.addEventListener('click', async () => {
+        if (!selectedMessageForTranslate || !(translateLanguageSelect && translateLanguageSelect.value)) return;
+        try {
+          await runChatAction(selectedMessageForTranslate, 'translate', {
+            mode: 'custom',
+            target_code: translateLanguageSelect.value,
+          });
+          messageViewMode[selectedMessageForTranslate] = 'translation';
+          if (translateModal) translateModal.hide();
+          showNotice('Перевод выполнен.', 'success');
+          await pollChat();
+        } catch (_) {
+          showNotice('Не удалось выполнить перевод.', 'danger');
+        }
+      });
+    }
+    if (translateLanguageSelect) {
+      translateLanguageSelect.addEventListener('dblclick', () => {
+        if (translateApplyBtn) translateApplyBtn.click();
+      });
+    }
+    if (translateSearch) {
+      translateSearch.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && translateApplyBtn) {
+          event.preventDefault();
+          translateApplyBtn.click();
+        }
+      });
+    }
+
+    pollChat();
+    refreshCallState();
+    ping();
+    pollSignals();
+    setInterval(pollChat, 2000);
+    setInterval(pollSignals, 1000);
+    setInterval(ping, 30000);
+  });
+</script>
+{% endblock %}

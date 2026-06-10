@@ -1,0 +1,57 @@
+services:
+  db:
+    image: docker.io/library/mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: lingo_bridge
+      MYSQL_USER: lingo_user
+      MYSQL_PASSWORD: lingo_pass
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data_tls:/var/lib/mysql
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      FLASK_APP: app.py
+      FLASK_DEBUG: "1"
+      SECRET_KEY: dev-secret-key
+      DATABASE_URL: mysql+pymysql://lingo_user:lingo_pass@db:3306/lingo_bridge
+      MAIL_DEBUG: "true"
+      EXTERNAL_DEBUG: "true"
+      OWNER_EMAIL: owner@example.com
+      OPENAI_API_KEY: ""
+      OPENAI_MODEL: auto
+      WHISPER_BASE_URL: http://host.containers.internal:9000
+      ANKI_CONNECT_URL: http://host.containers.internal:8765
+      TLS_HOSTS: localhost,127.0.0.1
+    ports:
+      - "5443:5000"
+    volumes:
+      - ./:/app
+      - tls_certs:/certs
+    command: >
+      sh -c "python scripts/generate_self_signed_cert.py
+      --cert /certs/localhost.crt
+      --key /certs/localhost.key
+      --hosts \"$${TLS_HOSTS}\"
+      && flask run --host=0.0.0.0 --port=5000
+      --cert=/certs/localhost.crt --key=/certs/localhost.key"
+
+volumes:
+  mysql_data_tls:
+  tls_certs:

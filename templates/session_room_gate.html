@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold mb-3">Доступ к комнате</h4>
+
+        {% if room_deleted %}
+          <div class="alert alert-secondary mb-0">
+            {{ tr('Эта комната была удалена. Ссылка больше недействительна.', 'This room has been deleted. The link is no longer valid.') }}
+          </div>
+        {% elif registered_required and denied %}
+          <div class="alert alert-danger mb-0">
+            {{ tr('У вас нет доступа к этой комнате. Подключиться может только выбранный при создании пользователь сайта.', 'You do not have access to this room. Only the site user selected during creation can join.') }}
+          </div>
+        {% elif registered_required %}
+          <div class="alert alert-info mb-3">
+            {{ tr('Эта ссылка предназначена для конкретного пользователя сайта. Войдите в приглашенный аккаунт, чтобы открыть комнату.', 'This link is for a specific site user. Sign in to the invited account to open the room.') }}
+          </div>
+          <a class="btn btn-primary" href="{{ url_for('login', next=request.path) }}">{{ tr('Войти', 'Sign in') }}</a>
+        {% elif denied %}
+          <div class="alert alert-danger mb-0">
+            У вас нет доступа к этой комнате. Подключиться могут только создатель и приглашенный email.
+          </div>
+        {% elif room_busy %}
+          <div class="alert alert-warning mb-0">
+            Комната уже занята двумя участниками. Попробуйте подключиться позже.
+          </div>
+        {% else %}
+          <p class="text-muted">Введите email, который указал ваш собеседник при создании сессии.</p>
+          <form method="post">
+            <label class="form-label">Email приглашенного участника</label>
+            <input class="form-control mb-3" type="email" name="guest_email" placeholder="guest@mail.com" required>
+            <button class="btn btn-primary" type="submit">Войти в комнату</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

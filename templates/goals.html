@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('Учебные цели', 'Learning goals') }}</h4>
+        <form method="post" action="{{ url_for('goals_new') }}" class="mt-3">
+          <div class="mb-2">
+            <label class="form-label">{{ tr('Название цели', 'Goal title') }}</label>
+            <input class="form-control" name="title" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">{{ tr('Тип цели', 'Goal type') }}</label>
+            <select class="form-select" name="goal_type">
+              <option value="vocabulary">{{ tr('Словарь', 'Vocabulary') }}</option>
+              <option value="speaking">{{ tr('Говорение', 'Speaking') }}</option>
+              <option value="listening">{{ tr('Аудирование', 'Listening') }}</option>
+              <option value="custom" selected>{{ tr('Своя цель', 'Custom goal') }}</option>
+            </select>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label">{{ tr('Целевое значение', 'Target value') }}</label>
+              <input class="form-control" name="target_value" type="number" min="1">
+            </div>
+            <div class="col-6">
+              <label class="form-label">{{ tr('Дедлайн', 'Deadline') }}</label>
+              <input class="form-control js-goals-now-default" name="deadline_at" type="datetime-local">
+            </div>
+          </div>
+          <button class="btn btn-primary w-100 mt-3">{{ tr('Добавить цель', 'Add goal') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h4 class="fw-bold">{{ tr('План и прогресс', 'Plan and progress') }}</h4>
+        {% if goals %}
+          <div class="accordion" id="goalsAccordion">
+            {% for goal in goals %}
+              <div class="accordion-item border-0 mb-2 rounded-3 overflow-hidden">
+                <h2 class="accordion-header" id="goal-heading-{{ goal.id }}">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#goal-collapse-{{ goal.id }}">
+                    <div class="d-flex justify-content-between w-100 me-2">
+                      <span>{{ goal.title }}</span>
+                      <span class="small text-muted">{{ goal.goal_type }}{% if goal.target_value %} · {{ tr('цель', 'target') }} {{ goal.target_value }}{% endif %}</span>
+                    </div>
+                  </button>
+                </h2>
+                <div id="goal-collapse-{{ goal.id }}" class="accordion-collapse collapse" data-bs-parent="#goalsAccordion">
+                  <div class="accordion-body">
+                    <form method="post" action="{{ url_for('goals_edit', goal_id=goal.id) }}" class="mb-3 border rounded-3 p-3">
+                      <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-semibold mb-0">{{ tr('Редактировать цель', 'Edit goal') }}</h6>
+                        <button
+                          class="btn btn-outline-danger btn-sm js-goals-delete-btn"
+                          type="button"
+                          data-delete-url="{{ url_for('goals_delete', goal_id=goal.id) }}"
+                          data-delete-title="цель «{{ goal.title }}» и все её задачи"
+                          data-bs-toggle="modal"
+                          data-bs-target="#goalsDeleteModal"
+                        >{{ tr('Удалить цель', 'Delete goal') }}</button>
+                      </div>
+                      <div class="row g-2">
+                        <div class="col-md-6"><input class="form-control" name="title" value="{{ goal.title }}" required></div>
+                        <div class="col-md-3">
+                          <select class="form-select" name="goal_type">
+                            <option value="vocabulary" {% if goal.goal_type == 'vocabulary' %}selected{% endif %}>{{ tr('Словарь', 'Vocabulary') }}</option>
+                            <option value="speaking" {% if goal.goal_type == 'speaking' %}selected{% endif %}>{{ tr('Говорение', 'Speaking') }}</option>
+                            <option value="listening" {% if goal.goal_type == 'listening' %}selected{% endif %}>{{ tr('Аудирование', 'Listening') }}</option>
+                            <option value="custom" {% if goal.goal_type == 'custom' %}selected{% endif %}>{{ tr('Своя', 'Custom') }}</option>
+                          </select>
+                        </div>
+                        <div class="col-md-3"><input class="form-control" type="number" min="1" name="target_value" value="{{ goal.target_value or '' }}" placeholder="{{ tr('Цель', 'Target') }}"></div>
+                        <div class="col-md-6"><input class="form-control js-goals-now-default" type="datetime-local" name="deadline_at" value="{{ goal.deadline_at.strftime('%Y-%m-%dT%H:%M') if goal.deadline_at else '' }}"></div>
+                        <div class="col-md-6"><button class="btn btn-outline-primary w-100">{{ tr('Сохранить изменения', 'Save changes') }}</button></div>
+                      </div>
+                    </form>
+
+                    <form method="post" action="{{ url_for('goals_task_new', goal_id=goal.id) }}" class="mb-3">
+                      <label class="form-label">{{ tr('Новая задача', 'New task') }}</label>
+                      <div class="input-group mb-2">
+                        <input class="form-control" name="title" placeholder="{{ tr('Например: 20 минут разговорной практики', 'For example: 20 minutes of speaking practice') }}" required>
+                        <button class="btn btn-outline-primary">{{ tr('Добавить', 'Add') }}</button>
+                      </div>
+                      <div class="row g-2">
+                        <div class="col-md-7"><input class="form-control" name="description" placeholder="{{ tr('Описание (опционально)', 'Description (optional)') }}"></div>
+                        <div class="col-md-3"><input class="form-control js-goals-now-default" type="datetime-local" name="due_at"></div>
+                        <div class="col-md-2">
+                          <select class="form-select" name="priority">
+                            <option value="1">P1</option>
+                            <option value="2" selected>P2</option>
+                            <option value="3">P3</option>
+                          </select>
+                        </div>
+                      </div>
+                    </form>
+
+                    {% set tasks = tasks_by_goal.get(goal.id, []) %}
+                    {% if tasks %}
+                      <div class="list-group mb-3">
+                        {% for task in tasks %}
+                          <div class="list-group-item d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                              <div class="fw-semibold">{{ task.title }}</div>
+                              <div class="small text-muted">{{ task.description or tr('Без описания', 'No description') }}</div>
+                              <form method="post" action="{{ url_for('goals_task_edit', task_id=task.id) }}" class="row g-2 mt-2">
+                                <div class="col-md-5"><input class="form-control form-control-sm" name="title" value="{{ task.title }}" required></div>
+                                <div class="col-md-4"><input class="form-control form-control-sm" name="description" value="{{ task.description or '' }}" placeholder="{{ tr('Описание', 'Description') }}"></div>
+                                <div class="col-md-2"><input class="form-control form-control-sm js-goals-now-default" type="datetime-local" name="due_at" value="{{ task.due_at.strftime('%Y-%m-%dT%H:%M') if task.due_at else '' }}"></div>
+                                <div class="col-md-1">
+                                  <select class="form-select form-select-sm" name="priority">
+                                    <option value="1" {% if task.priority == 1 %}selected{% endif %}>1</option>
+                                    <option value="2" {% if task.priority == 2 %}selected{% endif %}>2</option>
+                                    <option value="3" {% if task.priority == 3 %}selected{% endif %}>3</option>
+                                  </select>
+                                </div>
+                                <div class="col-12 d-flex gap-2">
+                                  <button class="btn btn-sm btn-outline-primary" type="submit">{{ tr('Сохранить', 'Save') }}</button>
+                                  <button
+                                    class="btn btn-sm btn-outline-danger js-goals-delete-btn"
+                                    type="button"
+                                    data-delete-url="{{ url_for('goals_task_delete', task_id=task.id) }}"
+                                    data-delete-title="задачу «{{ task.title }}»"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#goalsDeleteModal"
+                                  >{{ tr('Удалить', 'Delete') }}</button>
+                                </div>
+                              </form>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                              <span class="badge rounded-pill {{ 'text-bg-success' if task.status == 'done' else 'text-bg-light' }}">{{ task.status }}</span>
+                              {% if task.status != 'done' %}
+                                <form method="post" action="{{ url_for('goals_task_complete', task_id=task.id) }}">
+                                  <input type="hidden" name="evidence_type" value="manual">
+                                  <button class="btn btn-sm btn-outline-success">{{ tr('Выполнено', 'Done') }}</button>
+                                </form>
+                              {% endif %}
+                            </div>
+                          </div>
+                        {% endfor %}
+                      </div>
+                    {% else %}
+                      <p class="text-muted small">{{ tr('Пока нет задач.', 'No tasks yet.') }}</p>
+                    {% endif %}
+
+                    {% set metrics = metrics_by_goal.get(goal.id, []) %}
+                    {% if metrics %}
+                      <div>
+                        <h6 class="fw-semibold">{{ tr('Последние метрики', 'Latest metrics') }}</h6>
+                        <ul class="mb-0 small text-muted">
+                          {% for metric in metrics %}
+                            <li>{{ metric.metric_date.strftime('%d.%m.%Y') }} — {{ metric.metric_name }}: {{ metric.metric_value }}</li>
+                          {% endfor %}
+                        </ul>
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mt-3">{{ tr('Пока нет учебных целей. Добавьте первую цель слева.', 'No learning goals yet. Add your first goal on the left.') }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="goalsDeleteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="goals-delete-form">
+        <div class="modal-header">
+          <h5 class="modal-title">{{ tr('Подтверждение удаления', 'Deletion confirmation') }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tr('Закрыть', 'Close') }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="session-danger-note">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i>
+            {{ tr('Удаление необратимо. Связанные данные будут удалены.', 'Deletion is irreversible. Related data will be removed.') }}
+          </div>
+          <p class="mb-0 mt-3">{{ tr('Вы действительно хотите удалить', 'Are you sure you want to delete') }} <strong id="goals-delete-title"></strong>?</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ tr('Отмена', 'Cancel') }}</button>
+          <button type="submit" class="btn btn-danger">{{ tr('Удалить', 'Delete') }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const toLocalDateTime = (date) => {
+      const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+      return adjusted.toISOString().slice(0, 16);
+    };
+    const now = new Date();
+    now.setSeconds(0, 0);
+    document.querySelectorAll('.js-goals-now-default').forEach((input) => {
+      if (!input.value) input.value = toLocalDateTime(now);
+    });
+
+    const goalsDeleteForm = document.getElementById('goals-delete-form');
+    const goalsDeleteTitle = document.getElementById('goals-delete-title');
+    document.querySelectorAll('.js-goals-delete-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (goalsDeleteForm) goalsDeleteForm.action = btn.dataset.deleteUrl;
+        if (goalsDeleteTitle) goalsDeleteTitle.textContent = btn.dataset.deleteTitle;
+      });
+    });
+  });
+</script>
+{% endblock %}

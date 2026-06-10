@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h3 class="fw-bold mb-3">{{ tr('Настройки профиля', 'Profile settings') }}</h3>
+        <form method="post">
+          <input type="hidden" name="action" value="profile">
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Email</label>
+              <input class="form-control" type="email" name="email" value="{{ current_user.email }}" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="Введите email с доменом, например user@example.com" required>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Имя пользователя', 'Username') }}</label>
+              <input class="form-control" name="username" value="{{ current_user.username }}" required>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Пол', 'Gender') }}</label>
+            <select class="form-select" name="gender">
+              <option value="" {% if not current_user.gender %}selected{% endif %}>--</option>
+              <option value="male" {% if current_user.gender == 'male' %}selected{% endif %}>{{ tr('Мужской', 'Male') }}</option>
+              <option value="female" {% if current_user.gender == 'female' %}selected{% endif %}>{{ tr('Женский', 'Female') }}</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Родной язык', 'Native language') }}</label>
+              <select class="form-select" name="language_id" data-custom-language-select>
+                <option value="">{{ tr('-- выберите --', '-- select --') }}</option>
+                {% for language in languages %}
+                  <option value="{{ language.id }}" {% if current_user.native_language_id == language.id %}selected{% endif %}>{{ language.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6 mb-3" data-custom-language-block>
+              <label class="form-label">{{ tr('Свой вариант языка', 'Custom language') }}</label>
+              <input class="form-control" name="custom_language" placeholder="{{ tr('Например, Татарский', 'For example, Tatar') }}">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Отображаемое имя', 'Display name') }}</label>
+            <input class="form-control" name="display_name" value="{{ current_user.display_name }}">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ t.site_language }}</label>
+            <select class="form-select" name="site_language">
+              <option value="ru" {% if (current_user.site_language or 'ru') == 'ru' %}selected{% endif %}>{{ t.russian }}</option>
+              <option value="en" {% if current_user.site_language == 'en' %}selected{% endif %}>{{ t.english }}</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Язык ответов ИИ', 'AI response language') }}</label>
+            <select class="form-select" name="ai_response_language" id="ai-language-select" data-current-ai-language="{{ current_user.ai_response_language }}">
+              <option value="ru" {% if current_user.ai_response_language == 'ru' %}selected{% endif %}>Русский</option>
+              <option value="en" {% if current_user.ai_response_language == 'en' %}selected{% endif %}>English</option>
+              <option value="custom" {% if current_user.ai_response_language not in ['ru', 'en'] %}selected{% endif %}>{{ tr('Свой вариант', 'Custom') }}</option>
+            </select>
+            <div class="alert alert-danger mt-2 d-none" id="ai-language-warning">
+              {{ tr('ИИ может не поддерживать введенный язык. Проверьте корректность названия.', 'AI may not support the entered language. Check that the name is correct.') }}
+            </div>
+            <input class="form-control mt-2 d-none" name="custom_ai_language" id="custom-ai-language" placeholder="{{ tr('Например, Татарский', 'For example, Tatar') }}" value="{{ '' if current_user.ai_response_language in ['ru', 'en'] else current_user.ai_response_language }}">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Новый пароль', 'New password') }}</label>
+            <input class="form-control" type="password" name="password" placeholder="{{ tr('Оставьте пустым, если не хотите менять', 'Leave empty if you do not want to change it') }}">
+          </div>
+          <button class="btn btn-primary w-100">{{ tr('Сохранить', 'Save') }}</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-4" id="anki-settings-card">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h4 class="fw-bold mb-0">{{ tr('Настройки AnkiConnect', 'AnkiConnect settings') }}</h4>
+          <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal" data-bs-target="#ankiModelHelpModal">?</button>
+        </div>
+        <p class="text-muted mb-3">{{ tr('Используются при отправке карточек в Anki из разделов подготовки и изучения.', 'Used when sending cards to Anki from preparation and study sections.') }}</p>
+
+        <div class="mb-3">
+          <label class="form-label">AnkiConnect URL</label>
+          <input class="form-control" id="anki-url" placeholder="http://localhost:8765" value="{{ default_anki_url }}">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">{{ tr('Колода (Deck)', 'Deck') }}</label>
+          <input class="form-control" id="anki-deck" placeholder="Default" value="Default">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">{{ tr('Тип записи (Model)', 'Model') }}</label>
+          <input class="form-control" id="anki-model" placeholder="Basic" value="Basic">
+        </div>
+        <button class="btn btn-primary w-100" type="button" id="save-anki-settings">{{ tr('Сохранить настройки AnkiConnect', 'Save AnkiConnect settings') }}</button>
+
+        <div class="alert alert-warning mt-3 d-none" id="chromium-warning" role="alert">
+          {{ tr('Похоже, у вас Chromium-based браузер (Chrome/Edge). Если есть проблемы с подключением к AnkiConnect,', 'It looks like you are using a Chromium-based browser (Chrome/Edge). If you have issues connecting to AnkiConnect,') }}
+          <a href="#" id="open-chromium-help" class="alert-link">{{ tr('нажмите сюда', 'click here') }}</a>.
+        </div>
+      </div>
+    </div>
+    <div class="card shadow-sm border-0 mt-4" id="study-provider-card">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-2">{{ tr('Провайдер карточек', 'Card provider') }}</h4>
+        <p class="text-muted mb-3">{{ tr('Выберите, куда отправлять карточки из раздела «Изучение».', 'Choose where to send cards from the Study section.') }}</p>
+        <form method="post">
+          <input type="hidden" name="action" value="study_provider">
+          <div class="mb-3">
+            <select class="form-select" name="card_provider" id="card-provider-select">
+              <option value="site" {% if card_provider == 'site' %}selected{% endif %}>{{ tr('Встроенные повторения на сайте', 'Built-in site reviews') }}</option>
+              <option value="anki" {% if card_provider == 'anki' %}selected{% endif %}>AnkiConnect</option>
+            </select>
+          </div>
+          <div class="alert alert-warning d-none" id="mobile-anki-warning" role="alert">
+            {{ tr('Похоже, вы открыли настройки с мобильного устройства. AnkiConnect чаще всего работает нестабильно на телефонах или может быть недоступен. Рекомендуем выбрать «Встроенные повторения на сайте».', 'It looks like you opened settings from a mobile device. AnkiConnect may be unstable or unavailable on phones. We recommend choosing built-in site reviews.') }}
+          </div>
+          <button class="btn btn-primary w-100" type="submit">{{ tr('Сохранить выбор', 'Save selection') }}</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-4" id="theme-palette-card">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-2">{{ tr('Оттенок темы', 'Theme palette') }}</h4>
+        <p class="text-muted mb-3">{{ tr('Выберите цветовую гамму. Она сохранится в вашем профиле и будет применяться на всех устройствах.', 'Choose a color palette. It will be saved in your profile and applied on all devices.') }}</p>
+        <form method="post">
+          <input type="hidden" name="action" value="palette">
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Цветовая схема', 'Color scheme') }}</label>
+            <select class="form-select" name="palette_code">
+              {% for palette_item in palettes %}
+                <option value="{{ palette_item.code }}" {% if current_palette == palette_item.code %}selected{% endif %}>{{ palette_name(palette_item) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button class="btn btn-primary w-100" type="submit">{{ tr('Сохранить оттенок', 'Save palette') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const cardProvider = "{{ card_provider }}";
+    const isMobileClient = "{{ 'true' if is_mobile_client else 'false' }}" === 'true';
+    const ankiCard = document.getElementById('anki-settings-card');
+    const providerSelect = document.getElementById('card-provider-select');
+    const mobileWarning = document.getElementById('mobile-anki-warning');
+    if (ankiCard && cardProvider !== 'anki') {
+      ankiCard.classList.add('d-none');
+    }
+    const syncMobileWarning = () => {
+      if (!mobileWarning || !providerSelect) return;
+      const show = isMobileClient && providerSelect.value === 'anki';
+      mobileWarning.classList.toggle('d-none', !show);
+    };
+    if (providerSelect) {
+      providerSelect.addEventListener('change', syncMobileWarning);
+      syncMobileWarning();
+    }
+  });
+</script>
+
+<div class="modal fade" id="ankiModelHelpModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">{{ tr('Как узнать тип модели и колоду в Anki', 'How to find model type and deck in Anki') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <ol class="mb-0">
+          <li>{{ tr('Откройте Anki.', 'Open Anki.') }}</li>
+          <li>{{ tr('Перейдите в', 'Go to') }} <strong>{{ tr('Инструменты → Править типы записей', 'Tools → Manage Note Types') }}</strong>.</li>
+          <li>{{ tr('Скопируйте точное имя нужного типа записи (если сомневаетесь, чаще всего это один из первых пунктов в списке).', 'Copy the exact name of the required note type (if unsure, it is usually one of the first items in the list).') }}</li>
+          <li>{{ tr('Вставьте это значение в поле', 'Paste this value into the') }} <strong>{{ tr('Тип записи (Model)', 'Model') }}</strong> {{ tr('в настройках выше вместо', 'field above instead of') }} <code>Basic</code>.</li>
+          <li>{{ tr('Чтобы поменять имя колоды: рядом с колодой «По умолчанию» нажмите значок шестерёнки → «Переименовать», затем скопируйте новое имя и вставьте его в поле', 'To change deck name: click the gear icon next to the default deck → Rename, then copy the new name and paste it into') }} <strong>{{ tr('Колода (Deck)', 'Deck') }}</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="chromiumHelpModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">{{ tr('Проблемы подключения в Chrome/Edge', 'Connection issues in Chrome/Edge') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p>{{ tr('Иногда доступ к локальной сети блокируется настройкой браузера.', 'Sometimes local network access is blocked by a browser setting.') }}</p>
+        <ol class="mb-0">
+          <li>{{ tr('Откройте', 'Open') }} <code>chrome://flags</code> ({{ tr('или', 'or') }} <code>edge://flags</code>).</li>
+          <li>{{ tr('Найдите', 'Find') }} <strong>Local Network Access check</strong>.</li>
+          <li>{{ tr('Измените значение с', 'Change value from') }} <strong>Default</strong> {{ tr('на', 'to') }} <strong>Disabled</strong>.</li>
+          <li>{{ tr('Нажмите', 'Click') }} <strong>Relaunch</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

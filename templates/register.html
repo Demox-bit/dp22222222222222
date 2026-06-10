@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h3 class="fw-bold mb-3">{{ tr('Регистрация', 'Registration') }}</h3>
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">{{ t.site_language }}</label>
+            <select class="form-select" name="site_language">
+              <option value="ru" {% if site_language == 'ru' %}selected{% endif %}>{{ t.russian }}</option>
+              <option value="en" {% if site_language == 'en' %}selected{% endif %}>{{ t.english }}</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Email</label>
+              <input class="form-control" type="email" name="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="{{ tr('Введите email с доменом, например user@example.com', 'Enter an email with a domain, for example user@example.com') }}" required>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Имя пользователя', 'Username') }}</label>
+              <input class="form-control" name="username" required>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Пароль', 'Password') }}</label>
+              <input class="form-control" type="password" name="password" required>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Отображаемое имя', 'Display name') }}</label>
+              <input class="form-control" name="display_name">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Пол', 'Gender') }}</label>
+            <select class="form-select" name="gender">
+              <option value="">--</option>
+              <option value="male">{{ tr('Мужской', 'Male') }}</option>
+              <option value="female">{{ tr('Женский', 'Female') }}</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ tr('Родной язык', 'Native language') }}</label>
+              <select class="form-select" name="language_id" data-custom-language-select>
+                <option value="">{{ tr('-- выберите --', '-- select --') }}</option>
+                {% for language in languages %}
+                  <option value="{{ language.id }}">{{ language.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6 mb-3" data-custom-language-block>
+              <label class="form-label">{{ tr('Свой вариант языка', 'Custom language') }}</label>
+              <input class="form-control" name="custom_language" placeholder="{{ tr('Например, Татарский', 'For example, Tatar') }}">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ tr('Язык ответов ИИ', 'AI response language') }}</label>
+            <select class="form-select" name="ai_response_language" id="ai-language-select" data-current-ai-language="">
+              <option value="ru">{{ tr('Русский', 'Russian') }}</option>
+              <option value="en">English</option>
+              <option value="custom">{{ tr('Свой вариант', 'Custom') }}</option>
+            </select>
+            <div class="alert alert-danger mt-2 d-none" id="ai-language-warning">
+              {{ tr('ИИ может не поддерживать введенный язык. Проверьте корректность названия.', 'AI may not support the entered language. Check that the name is correct.') }}
+            </div>
+            <input class="form-control mt-2 d-none" name="custom_ai_language" id="custom-ai-language" placeholder="{{ tr('Например, Татарский', 'For example, Tatar') }}">
+          </div>
+          <button class="btn btn-primary w-100">{{ tr('Зарегистрироваться', 'Register') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h2 class="fw-bold mb-1">{{ tr('Пользователи сайта', 'Site users') }}</h2>
+    <p class="text-muted mb-0">{{ tr('Ищите пользователей и смотрите их профильные данные для выбора собеседника.', 'Search users and review their profile details when choosing a conversation partner.') }}</p>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" method="get">
+      <div class="col-lg-4">
+        <label class="form-label" for="users-search">{{ tr('Поиск', 'Search') }}</label>
+        <input class="form-control" id="users-search" name="q" value="{{ search }}" placeholder="{{ tr('Имя или логин', 'Name or username') }}">
+      </div>
+      <div class="col-md-3 col-lg-2">
+        <label class="form-label" for="users-gender">{{ tr('Пол', 'Gender') }}</label>
+        <select class="form-select" id="users-gender" name="gender">
+          <option value="" {% if not selected_gender %}selected{% endif %}>{{ tr('', '') }}</option>
+          <option value="male" {% if selected_gender == 'male' %}selected{% endif %}>{{ tr('Мужской', 'Male') }}</option>
+          <option value="female" {% if selected_gender == 'female' %}selected{% endif %}>{{ tr('Женский', 'Female') }}</option>
+        </select>
+      </div>
+      <div class="col-md-5 col-lg-3">
+        <label class="form-label" for="users-language">{{ tr('Родной язык', 'Native language') }}</label>
+        <select class="form-select" id="users-language" name="language_id">
+          <option value="" {% if not selected_language_id %}selected{% endif %}>{{ tr('Любой', 'Any') }}</option>
+          {% for language in languages %}
+            <option value="{{ language.id }}" {% if selected_language_id|string == language.id|string %}selected{% endif %}>{{ language.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-3 d-flex gap-2">
+        <button class="btn btn-primary flex-fill" type="submit">{{ tr('Найти', 'Search') }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('users_index') }}">{{ tr('Сбросить', 'Reset') }}</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for user in users %}
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100 shadow-sm border-0">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+              <h5 class="fw-bold mb-1">{{ user.display_name or user.username }}</h5>
+              <div class="text-muted small">@{{ user.username }}</div>
+            </div>
+            {% if user.id == current_user.id %}
+              <span class="badge bg-primary">{{ tr('Это вы', 'You') }}</span>
+            {% elif user.is_owner %}
+              <span class="badge bg-warning text-dark">{{ tr('Владелец', 'Owner') }}</span>
+            {% elif user.has_role('admin') %}
+              <span class="badge bg-secondary">{{ tr('Админ', 'Admin') }}</span>
+            {% endif %}
+          </div>
+          <div class="mt-3 small">
+            {% if user.id == current_user.id %}
+              <div><strong>Email:</strong> {{ user.email }}</div>
+            {% endif %}
+            <div><strong>{{ tr('Пол', 'Gender') }}:</strong> {{ gender_display(user.gender) }}</div>
+            <div><strong>{{ tr('Родной язык', 'Native language') }}:</strong> {{ language_display_name(user.native_language) or '—' }}</div>
+            <div><strong>{{ tr('Язык ответов ИИ', 'AI response language') }}:</strong> {{ user.ai_response_language or '—' }}</div>
+          </div>
+          {% if user.id != current_user.id %}
+            <div class="mt-3 d-grid">
+              {% if user.id in existing_contact_user_ids %}
+                <span class="btn btn-outline-success btn-sm disabled" aria-disabled="true">{{ tr('Собеседник уже добавлен', 'Already added as a contact') }}</span>
+              {% else %}
+                <a class="btn btn-outline-primary btn-sm" href="{{ url_for('new_contact', linked_user_id=user.id) }}">{{ tr('Добавить как собеседника', 'Add as contact') }}</a>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="col-12">
+      <div class="alert alert-info shadow-sm">{{ tr('Пользователи не найдены.', 'No users found.') }}</div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}
